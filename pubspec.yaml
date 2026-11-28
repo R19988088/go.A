@@ -1,0 +1,45 @@
+name: mygo_flutter
+description: "MyGo 云音乐 · Flutter 版（Android）"
+publish_to: 'none'
+
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Weapi 的 AES-128-CBC 与 RSA，和 Kotlin 版逐字节对齐。
+  pointycastle: ^3.9.1
+  # 登录二维码在本地绘制，和现版一样不走网络图片。
+  qr_flutter: ^4.1.0
+  # 封面磁盘缓存 + 指定解码宽度。
+  cached_network_image: ^3.4.1
+  # 直接配置封面缓存的容量与过期时间。
+  flutter_cache_manager: ^3.4.1
+  path_provider: ^2.1.5
+  shared_preferences: ^2.3.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+# The 2.3 path_provider and 2.5 shared_preferences Android packages pull in the
+# `jni` plugin, whose CMake build cannot cope with the machine's non-ASCII user
+# directory. The previous releases use plain method channels and behave the same
+# for the two calls this app makes (files dir, temporary dir, preferences).
+dependency_overrides:
+  path_provider_android: 2.2.23
+  shared_preferences_android: 2.4.28
+
+flutter:
+  uses-material-design: false
+
+  shaders:
+    - shaders/progressive_blur.frag
+    - shaders/glass_refraction.frag

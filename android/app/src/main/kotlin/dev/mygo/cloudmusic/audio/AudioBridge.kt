@@ -1,0 +1,139 @@
+package dev.mygo.cloudmusic.audio
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import androidx.media3.common.PlaybackException
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+
+/**
+ * The only bridge between Dart and the native playback kernel.
+ *
+ * Dart owns the queue, the index, the quality ladder and every piece of UI
+ * state; this class only starts one source and reports what the player does,
+ * exactly as the Compose PlayerState/Audio split worked. Keeping the split
+ * here means a Flutter UI bug can never stall the sound.
+ */
+class AudioBridge(context: Context) : MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
+    private val app = context.applicationContext
+    private val audio = Audio(app)
+    private val main = Handler(Looper.getMainLooper())
+
+    @Volatile
+    private var sink: EventChannel.EventSink? = null
+
+    init {
+        audio.onProgress = { at, total ->
+            emit(mapOf("type" to "progress", "position" to at, "duration" to total))
+        }
+        audio.onEnd = { emit(mapOf("type" to "ended")) }
+        audio.onFail = { code, message ->
+            emit(
+                mapOf(
+                    "type" to "error",
+                    "code" to code,
+                    "message" to message,
+                    "undecodable" to undecodable(code),
+                )
+            )
+        }
+        audio.onPlaying = { playing -> emit(mapOf("type" to "playing", "playing" to playing)) }
+    }
+
+    override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+        sink = events
+    }
+
+    override fun onCancel(arguments: Any?) {
+        sink = null
+    }
+
+    private fun emit(event: Map<String, Any?>) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            sink?.success(event)
+        } else {
+            main.post { sink?.success(event) }
+        }
+    }
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "load" -> {
+                val url = call.argument<String>("url")
+                if (url == null) {
+                    result.error("bad-args", "url missing", null)
+                    return
+                }
+                val cacheKey = call.argument<String>("cacheKey") ?: ""
+                @Suppress("UNCHECKED_CAST")
+                val headers = call.argument<Map<String, String>>("headers") ?: emptyMap()
+                val autoplay = call.argument<Boolean>("autoplay") ?: true
+                audio.load(url, cacheKey, headers, autoplay)
+                result.success(null)
+            }
+
+            "loadLocal" -> {
+                val uri = call.argument<String>("uri")
+                if (uri == null) {
+                    result.error("bad-args", "uri missing", null)
+                    return
+                }
+                val autoplay = call.argument<Boolean>("autoplay") ?: true
+                audio.loadLocal(uri, autoplay)
+                result.success(null)
+            }
+
+            "playAlacFile" -> {
+                val path = call.argument<String>("path")
+                if (path == null) {
+                    result.error("bad-args", "path missing", null)
+                    return
+                }
+                val autoplay = call.argument<Boolean>("autoplay") ?: true
+                audio.playAlacFile(java.io.File(path), autoplay)
+                result.success(null)
+            }
+
+            "play" -> {
+                audio.resume()
+                result.success(null)
+            }
+
+            "pause" -> {
+                audio.pause()
+                result.success(null)
+            }
+
+            "seekTo" -> {
+                audio.seekTo(call.argument<Int>("ms") ?: 0)
+                result.success(null)
+            }
+
+            "stop" -> {
+                audio.stop()
+                result.success(null)
+            }
+
+            "release" -> {
+                audio.release()
+                result.success(null)
+            }
+
+            else -> result.notImplemented()
+        }
+    }
+
+    /** Same four codes the Compose build stepped down its quality ladder for. */
+    private fun undecodable(code: Int): Boolean =
+        code == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
+            code == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+            code == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+            code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+
+    fun release() {
+        sink = null
+        audio.release()
+    }
+}

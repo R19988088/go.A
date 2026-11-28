@@ -1,0 +1,497 @@
+/// The whole shell: login gate, three view levels (library → collection → song),
+/// the progressive top blur on every level, the capsule over everything, and the
+/// player sheet above all of it. Navigation and back handling live here so the
+/// pages stay pure.
+library;
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import 'data/api.dart';
+import 'data/appearance.dart';
+import 'data/cache.dart';
+import 'data/models.dart';
+import 'data/platform.dart';
+import 'data/player_session.dart';
+import 'data/session.dart';
+import 'data/settings.dart';
+import 'data/shelf.dart';
+import 'data/store.dart';
+import 'features/collection/collection_page.dart';
+import 'features/home/home_page.dart';
+import 'features/login/login_page.dart';
+import 'features/player/player_controller.dart';
+import 'features/player/player_sheet.dart';
+import 'features/song/song_page.dart';
+import 'theme/tokens.dart';
+import 'widgets/app_menu.dart';
+import 'widgets/capsule.dart';
+
+class MyGoApp extends StatefulWidget {
+  const MyGoApp({
+    super.key,
+    required this.api,
+    required this.player,
+    required this.account,
+    required this.shelf,
+    this.pendingPath,
+  });
+
+  final Api api;
+  final PlayerController player;
+  final Account? account;
+  final Shelf? shelf;
+  final String? pendingPath;
+
+  @override
+  State<MyGoApp> createState() => _MyGoAppState();
+}
+
+class _Layer {
+  const _Layer(this.item, [this.track]);
+
+  final Item item;
+  final Track? track;
+}
+
+class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
+  Account? _account;
+  bool _guest = false;
+  Shelf? _shelf;
+  final List<_Layer> _stack = <_Layer>[];
+  Tab _tab = Tab.playlists;
+  int _themeMode = 0;
+  bool _syncing = false;
+  String? _fail;
+  String? _loginNote;
+
+  PlayerController get _player => widget.player;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _account = widget.account;
+    _shelf = widget.shelf;
+    _tab = SessionCache.tab ?? Tab.playlists;
+    _themeMode = SettingsStore.themeMode;
+    Tok.apply(SettingsStore.dark);
+    _guest = widget.account == null && widget.shelf != null;
+    _player.addListener(_onPlayer);
+    PlatformBridge.onOpenFile = _openFile;
+    final pending = widget.pendingPath;
+    if (pending != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openFile(pending));
+    }
+    if (_account != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _player.removeListener(_onPlayer);
+    PlatformBridge.onOpenFile = null;
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _player.saveState();
+      // SharedPreferences writes are async; flush the glass dials when the app
+      // goes to the background so a swipe-away does not lose the last taps.
+      GlassSettings.save();
+    }
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    if (_themeMode == 2 && mounted) setState(() {});
+  }
+
+  void _onPlayer() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _sync() async {
+    final who = _account;
+    if (who == null) return;
+    setState(() {
+      _syncing = true;
+      _fail = null;
+    });
+    try {
+      final shelf = await Shelf.load(widget.api, who.userId);
+      if (!mounted) return;
+      setState(() {
+        _shelf = shelf;
+        _syncing = false;
+      });
+      await Store.save(who.userId, shelf);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _syncing = false;
+        _fail = error.toString();
+      });
+    }
+  }
+
+  Future<void> _onLogin(String cookie) async {
+    widget.api.cookie = cookie;
+    setState(() => _loginNote = null);
+    try {
+      final profile = await widget.api.profile();
+      if (!mounted) return;
+      if (profile == null) {
+        setState(() => _loginNote = '二维码已确认，但取资料失败，重试一次');
+        return;
+      }
+      final account = Account(profile.userId, profile.nickname, profile.avatar);
+      await SessionStore.save(cookie, account);
+      final cached = await Store.read(account.userId);
+      if (!mounted) return;
+      setState(() {
+        _account = account;
+        _guest = false;
+        _shelf = cached?.shelf;
+        _fail = null;
+        _stack.clear();
+      });
+      await _sync();
+    } catch (error) {
+      if (mounted) setState(() => _loginNote = '登录失败：$error');
+    }
+  }
+
+  Future<void> _signOut() async {
+    _setSheet(false);
+    widget.api.cookie = '';
+    await SessionStore.clear();
+    SessionCache.clear();
+    await PlayerSession.clear();
+    await Store.clear();
+    if (!mounted) return;
+    setState(() {
+      _account = null;
+      _guest = false;
+      _shelf = null;
+      _stack.clear();
+      _fail = null;
+    });
+  }
+
+  void _setSheet(bool open) => _player.showSheet(open);
+
+  bool _darkNow() {
+    if (_themeMode == 2) {
+      return MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+    }
+    return _themeMode == 1;
+  }
+
+  void _toggleTheme() => _setThemeMode(_darkNow() ? 0 : 1);
+
+  void _setThemeMode(int mode) {
+    setState(() {
+      _themeMode = mode;
+      Tok.apply(
+        mode == 1 ||
+            (mode == 2 &&
+                MediaQuery.platformBrightnessOf(context) == Brightness.dark),
+      );
+    });
+    SettingsStore.saveTheme(mode);
+  }
+
+  void _openMenu() {
+    final dark = _darkNow();
+    showTopMenu(
+      context,
+      account: _account,
+      dark: dark,
+      onToggleTheme: _toggleTheme,
+      onSignOut: _signOut,
+      themeMode: _themeMode,
+      onThemeMode: _setThemeMode,
+      onAppearance: () => setState(() {}),
+    );
+  }
+
+  void _back() {
+    if (_player.sheet) {
+      _setSheet(false);
+      return;
+    }
+    if (_stack.isNotEmpty) setState(_stack.removeLast);
+  }
+
+  void _open(Item item) {
+    setState(() => _stack.add(_Layer(item)));
+  }
+
+  void _openTrack(Track track, Item item) {
+    setState(() => _stack.add(_Layer(item, track)));
+  }
+
+  Future<void> _pickFile() async {
+    final path = await PlatformBridge.pickAudio();
+    if (path != null) _openFile(path);
+  }
+
+  void _openFile(String path) {
+    final label = path.split('/').last.split('\\').last;
+    _player.playLocal(path, label.isEmpty ? '本地音频' : label);
+    _setSheet(false);
+  }
+
+  void _playAll(Item item, List<Track> tracks) {
+    if (tracks.isEmpty) return;
+    _player.playQueue(tracks, 0, item.cover, item.name);
+  }
+
+  void _openCloud() {
+    final cloud = _shelf?.cloud ?? const <Track>[];
+    if (cloud.isEmpty) return;
+    _open(
+      Item(
+        id: 'cloud',
+        kind: Kind.playlist,
+        name: '云盘',
+        sub: '${cloud.length} 首 · 上传的原始文件',
+        cover:
+            cloud
+                .firstWhere((t) => t.cover != null, orElse: () => cloud.first)
+                .cover ??
+            '',
+        tracks: cloud,
+      ),
+    );
+  }
+
+  /// The capsule's middle goes to level three as a list of what is playing —
+  /// the same synthetic collection the Compose shell opened.
+  void _openQueue() {
+    final queue = _player.queue;
+    if (queue.isEmpty) return;
+    _open(
+      Item(
+        id: 'queue-${DateTime.now().microsecondsSinceEpoch}',
+        kind: Kind.playlist,
+        name: '正在播放',
+        sub: '${queue.length} 首 · ${_player.source ?? '我的收藏'}',
+        cover: _player.cover ?? '',
+        tracks: queue,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // The palette is a mutable global. Re-apply it here so a page built after a
+    // route pop cannot paint the old theme onto the new background.
+    final dark = _darkNow();
+    if (Tok.dark != dark) Tok.apply(dark);
+    final showMain = _account != null || _guest;
+    final intercept = _player.sheet || _stack.isNotEmpty;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: (_player.sheet || dark) ? _lightIcons : _darkIcons,
+      child: PopScope(
+        canPop: !intercept,
+        onPopInvokedWithResult: (didPop, result) {
+          if (!didPop) _back();
+        },
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            ColoredBox(color: Tok.bg, child: _root(showMain, dark)),
+            if (showMain && !_player.sheet)
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: Capsule(
+                  player: _player,
+                  onOpenSheet: () => _setSheet(true),
+                  onOpenList: _openQueue,
+                ),
+              ),
+            if (_player.sheet)
+              Positioned.fill(
+                child: PlayerSheet(
+                  player: _player,
+                  onClose: () => _setSheet(false),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static const SystemUiOverlayStyle _darkIcons = SystemUiOverlayStyle(
+    statusBarColor: Color(0x00000000),
+    statusBarIconBrightness: Brightness.dark,
+    statusBarBrightness: Brightness.light,
+    systemNavigationBarColor: Color(0x00000000),
+    systemNavigationBarIconBrightness: Brightness.dark,
+    systemNavigationBarContrastEnforced: false,
+  );
+
+  /// The full player is near black, so the clock and the home bar must turn white.
+  static const SystemUiOverlayStyle _lightIcons = SystemUiOverlayStyle(
+    statusBarColor: Color(0x00000000),
+    statusBarIconBrightness: Brightness.light,
+    statusBarBrightness: Brightness.dark,
+    systemNavigationBarColor: Color(0x00000000),
+    systemNavigationBarIconBrightness: Brightness.light,
+    systemNavigationBarContrastEnforced: false,
+  );
+
+  Widget _root(bool showMain, bool dark) {
+    if (!showMain) {
+      return LoginPage(
+        api: widget.api,
+        note: _loginNote,
+        onLogin: _onLogin,
+        onSkip: () {
+          setState(() {
+            _guest = true;
+            _shelf ??= Shelf.mock();
+          });
+        },
+      );
+    }
+    if (_shelf == null) {
+      if (!_syncing && _fail != null) {
+        return _Failed(message: _fail!, onRetry: _sync);
+      }
+      return _Loading(account: _account);
+    }
+    if (_stack.isEmpty) {
+      return HomePage(
+        tab: _tab,
+        onTab: (tab) {
+          SessionCache.setTab(tab);
+          setState(() => _tab = tab);
+        },
+        player: _player,
+        shelf: _shelf!,
+        account: _account,
+        dark: dark,
+        onToggleTheme: _toggleTheme,
+        themeMode: _themeMode,
+        onThemeMode: _setThemeMode,
+        onAppearance: () => setState(() {}),
+        onOpen: _open,
+        onSignOut: _signOut,
+        onSignIn: () => setState(() => _guest = false),
+        onPickFile: _pickFile,
+        onCloud: _openCloud,
+        onOpenSheet: () => _setSheet(true),
+      );
+    }
+    final layer = _stack.last;
+    if (layer.track != null) {
+      return SongPage(
+        track: layer.track!,
+        item: layer.item,
+        player: _player,
+        onBack: _back,
+        onMenu: _openMenu,
+      );
+    }
+    return CollectionPage(
+      api: widget.api,
+      item: layer.item,
+      player: _player,
+      onBack: _back,
+      onTrack: (track) => _openTrack(track, layer.item),
+      onPlayAll: _playAll,
+      onMenu: _openMenu,
+    );
+  }
+}
+
+class _Loading extends StatelessWidget {
+  const _Loading({required this.account});
+
+  final Account? account;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          Text(
+            '正在同步资料库',
+            style: tokText(15, weight: FontWeight.w600, color: Tok.ink),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            account == null ? '…' : '${account!.nickname} · 歌单、专辑、播客、收藏',
+            style: tokText(12, color: Tok.faint),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Failed extends StatelessWidget {
+  const _Failed({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 40),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Text(
+              '资料库同步失败',
+              style: tokText(16, weight: FontWeight.w700, color: Tok.ink),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: tokText(12, color: Tok.faint),
+            ),
+            const SizedBox(height: 18),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onRetry,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 22,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: Tok.red,
+                  borderRadius: BorderRadius.circular(50),
+                ),
+                child: Text(
+                  '重试',
+                  style: tokText(
+                    13,
+                    weight: FontWeight.w600,
+                    color: const Color(0xFFFFFFFF),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
