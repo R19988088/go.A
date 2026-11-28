@@ -426,115 +426,127 @@ class _LyricsSheetState extends State<LyricsSheet> {
                 final track = widget.player.track;
                 return Column(
                   children: <Widget>[
-                    SizedBox(height: status),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: widget.onClose,
-                      child: SizedBox(
-                        height: 26,
-                        width: double.infinity,
-                        child: Center(
-                          child: Container(
-                            width: 36,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: const Color(0x4DFFFFFF),
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 6, 18, 0),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    Expanded(
+                      child: Stack(
+                        fit: StackFit.expand,
                         children: <Widget>[
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  track.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: tokText(
-                                    19,
-                                    weight: FontWeight.w700,
-                                    color: const Color(0xFFFFFFFF),
+                          // Full-bleed: the lyrics start at the very top of
+                          // the screen and run under the heading, exactly like
+                          // the library pages run under their TopBlur.
+                          FutureBuilder<Lyrics>(
+                            future: _lyrics,
+                            builder: (context, snapshot) {
+                              final data = snapshot.data;
+                              if (data == null) {
+                                return Center(
+                                  child: Text(
+                                    '正在加载歌词…',
+                                    style: tokText(
+                                      13,
+                                      color: const Color(0x66FFFFFF),
+                                    ),
+                                  ),
+                                );
+                              }
+                              if (data.isEmpty) {
+                                return Center(
+                                  child: Text(
+                                    data.message ?? '暂无歌词',
+                                    style: tokText(
+                                      14,
+                                      color: const Color(0x66FFFFFF),
+                                    ),
+                                  ),
+                                );
+                              }
+                              return _TimedLyrics(
+                                player: widget.player,
+                                lyrics: data,
+                              );
+                            },
+                          ),
+                          // The fade starts at y=0, behind the status bar,
+                          // handle and title, so the lyrics dissolve all the
+                          // way off the top instead of starting below a header.
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            height: status + 150,
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: <Color>[
+                                      Tok.sheet,
+                                      Tok.sheet,
+                                      Tok.sheet.withAlpha(220),
+                                      Tok.sheet.withAlpha(0),
+                                    ],
+                                    stops: const <double>[0, 0.35, 0.7, 1],
                                   ),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  track.artist,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: tokText(
-                                    12,
-                                    color: const Color(0x8CFFFFFF),
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
                           ),
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () =>
-                                widget.player.showSheet(true, lyrics: false),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0x1FFFFFFF),
-                                borderRadius: BorderRadius.circular(50),
-                              ),
-                              child: Text(
-                                '封面',
-                                style: tokText(
-                                  11.5,
-                                  color: const Color(0xB3FFFFFF),
+                          Positioned(
+                            top: status,
+                            left: 0,
+                            right: 0,
+                            height: 26,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: widget.onClose,
+                              child: Center(
+                                child: Container(
+                                  width: 36,
+                                  height: 4,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0x4DFFFFFF),
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
                                 ),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            top: status + 26,
+                            left: 0,
+                            right: 0,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(24, 6, 24, 0),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: <Widget>[
+                                  Text(
+                                    track.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: tokText(
+                                      19,
+                                      weight: FontWeight.w700,
+                                      color: const Color(0xFFFFFFFF),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    track.artist,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: tokText(
+                                      12,
+                                      color: const Color(0x8CFFFFFF),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
                         ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: FutureBuilder<Lyrics>(
-                        future: _lyrics,
-                        builder: (context, snapshot) {
-                          final data = snapshot.data;
-                          if (data == null) {
-                            return Center(
-                              child: Text(
-                                '正在加载歌词…',
-                                style: tokText(
-                                  13,
-                                  color: const Color(0x66FFFFFF),
-                                ),
-                              ),
-                            );
-                          }
-                          if (data.isEmpty) {
-                            return Center(
-                              child: Text(
-                                data.message ?? '暂无歌词',
-                                style: tokText(
-                                  14,
-                                  color: const Color(0x66FFFFFF),
-                                ),
-                              ),
-                            );
-                          }
-                          return _TimedLyrics(
-                            player: widget.player,
-                            lyrics: data,
-                          );
-                        },
                       ),
                     ),
                     ValueListenableBuilder<int>(
