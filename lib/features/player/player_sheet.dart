@@ -1,12 +1,14 @@
 /// The full player: the Compose sheet exactly — a dark page washed by the cover,
 /// drag handle, 236 dp cover, title / artist, the source and quality chips, the
 /// white scrubber with no thumb, shuffle / repeat flanking the transport, and
-/// "下滑收起". No lyrics page exists, for uploads the real file name is shown.
+/// "下滑收起". The cover chip on the bar opens a timed LRC page; that page can
+/// switch back to this artwork view with its "封面" chip.
 library;
 
 import 'package:flutter/widgets.dart';
 
 import '../../data/format.dart';
+import '../../data/lyrics.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/cover_art.dart';
 import '../../widgets/glyphs.dart';
@@ -180,6 +182,25 @@ class PlayerSheet extends StatelessWidget {
                               ),
                             ),
                           ),
+                        const SizedBox(width: 8),
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => player.showSheet(true, lyrics: true),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0x1FFFFFFF),
+                              borderRadius: BorderRadius.circular(50),
+                            ),
+                            child: Text(
+                              '歌词',
+                              style: tokText(11, color: const Color(0xB3FFFFFF)),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                     if (player.notice != null) ...<Widget>[
@@ -334,6 +355,414 @@ class _Scrubber extends StatefulWidget {
 
   @override
   State<_Scrubber> createState() => _ScrubberState();
+}
+
+class LyricsSheet extends StatefulWidget {
+  const LyricsSheet({super.key, required this.player, required this.onClose});
+
+  final PlayerController player;
+  final VoidCallback onClose;
+
+  @override
+  State<LyricsSheet> createState() => _LyricsSheetState();
+}
+
+class _LyricsSheetState extends State<LyricsSheet> {
+  late String _trackId;
+  late Future<Lyrics> _lyrics;
+
+  @override
+  void initState() {
+    super.initState();
+    _trackId = widget.player.track.id;
+    _lyrics = _fetch();
+    widget.player.addListener(_onPlayer);
+  }
+
+  @override
+  void dispose() {
+    widget.player.removeListener(_onPlayer);
+    super.dispose();
+  }
+
+  void _onPlayer() {
+    final id = widget.player.track.id;
+    if (id == _trackId) return;
+    _trackId = id;
+    setState(() => _lyrics = _fetch());
+  }
+
+  Future<Lyrics> _fetch() async {
+    final id = widget.player.track.id;
+    if (id.isEmpty) return Lyrics.empty('示例数据没有歌词');
+    try {
+      return await widget.player.api.lyrics(id);
+    } catch (_) {
+      return Lyrics.empty('歌词加载失败');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = MediaQuery.paddingOf(context).top;
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {},
+      child: ColoredBox(
+        color: Tok.sheet,
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            CoverWash(
+              cover: widget.player.cover,
+              height: 330,
+              tint: Tok.sheet,
+              strength: 0.30,
+            ),
+            ListenableBuilder(
+              listenable: widget.player,
+              builder: (context, _) {
+                final track = widget.player.track;
+                return Column(
+                  children: <Widget>[
+                    SizedBox(height: status),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: widget.onClose,
+                      child: SizedBox(
+                        height: 26,
+                        width: double.infinity,
+                        child: Center(
+                          child: Container(
+                            width: 36,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: const Color(0x4DFFFFFF),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 6, 18, 0),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  track.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: tokText(
+                                    19,
+                                    weight: FontWeight.w700,
+                                    color: const Color(0xFFFFFFFF),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  track.artist,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: tokText(
+                                    12,
+                                    color: const Color(0x8CFFFFFF),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () =>
+                                widget.player.showSheet(true, lyrics: false),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0x1FFFFFFF),
+                                borderRadius: BorderRadius.circular(50),
+                              ),
+                              child: Text(
+                                '封面',
+                                style: tokText(
+                                  11.5,
+                                  color: const Color(0xB3FFFFFF),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: FutureBuilder<Lyrics>(
+                        future: _lyrics,
+                        builder: (context, snapshot) {
+                          final data = snapshot.data;
+                          if (data == null) {
+                            return Center(
+                              child: Text(
+                                '正在加载歌词…',
+                                style: tokText(
+                                  13,
+                                  color: const Color(0x66FFFFFF),
+                                ),
+                              ),
+                            );
+                          }
+                          if (data.isEmpty) {
+                            return Center(
+                              child: Text(
+                                data.message ?? '暂无歌词',
+                                style: tokText(
+                                  14,
+                                  color: const Color(0x66FFFFFF),
+                                ),
+                              ),
+                            );
+                          }
+                          return _TimedLyrics(
+                            player: widget.player,
+                            lyrics: data,
+                          );
+                        },
+                      ),
+                    ),
+                    ValueListenableBuilder<int>(
+                      valueListenable: widget.player.position,
+                      builder: (context, position, _) {
+                        return ValueListenableBuilder<int>(
+                          valueListenable: widget.player.duration,
+                          builder: (context, duration, _) {
+                            final progress = duration <= 0
+                                ? 0.0
+                                : (position / duration).clamp(0.0, 1.0);
+                            return Column(
+                              children: <Widget>[
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 24,
+                                  ),
+                                  child: _Scrubber(
+                                    progress: progress,
+                                    onSeek: widget.player.seek,
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 24,
+                                    vertical: 4,
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: <Widget>[
+                                      Text(
+                                        formatClock(widget.player.elapsedSec),
+                                        style: tokText(
+                                          11,
+                                          color: const Color(0x80FFFFFF),
+                                        ),
+                                      ),
+                                      Text(
+                                        duration <= 0
+                                            ? '--:--'
+                                            : formatClock(
+                                                widget.player.totalSec,
+                                              ),
+                                        style: tokText(
+                                          11,
+                                          color: const Color(0x80FFFFFF),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        );
+                      },
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 48,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: <Widget>[
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: widget.player.rewind,
+                            child: const SizedBox(
+                              width: 44,
+                              height: 44,
+                              child: Center(
+                                child: GlyphPrev(
+                                  size: 23,
+                                  color: Color(0xEBFFFFFF),
+                                ),
+                              ),
+                            ),
+                          ),
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: widget.player.toggle,
+                            child: Container(
+                              width: 54,
+                              height: 54,
+                              decoration: const BoxDecoration(
+                                color: Tok.red,
+                                shape: BoxShape.circle,
+                              ),
+                              alignment: Alignment.center,
+                              child: widget.player.now
+                                  ? const GlyphPause(size: 16)
+                                  : const GlyphPlay(size: 17),
+                            ),
+                          ),
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => widget.player.skip(1),
+                            child: const SizedBox(
+                              width: 44,
+                              height: 44,
+                              child: Center(
+                                child: GlyphNext(
+                                  size: 23,
+                                  color: Color(0xEBFFFFFF),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: widget.onClose,
+                      child: Padding(
+                        padding: EdgeInsets.only(top: 4, bottom: bottom + 10),
+                        child: Text(
+                          '下滑收起',
+                          style: tokText(11, color: const Color(0x80FFFFFF)),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TimedLyrics extends StatefulWidget {
+  const _TimedLyrics({required this.player, required this.lyrics});
+
+  final PlayerController player;
+  final Lyrics lyrics;
+
+  @override
+  State<_TimedLyrics> createState() => _TimedLyricsState();
+}
+
+class _TimedLyricsState extends State<_TimedLyrics> {
+  static const double _lineExtent = 64;
+  final ScrollController _scroll = ScrollController();
+  int _current = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    _current = widget.lyrics.indexAt(widget.player.position.value);
+    widget.player.position.addListener(_onTick);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(_current));
+  }
+
+  @override
+  void didUpdateWidget(_TimedLyrics oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.lyrics != widget.lyrics) {
+      _current = widget.lyrics.indexAt(widget.player.position.value);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _reveal(_current);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.player.position.removeListener(_onTick);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _onTick() {
+    final next = widget.lyrics.indexAt(widget.player.position.value);
+    if (next == _current) return;
+    setState(() => _current = next);
+    _reveal(next);
+  }
+
+  void _reveal(int index) {
+    if (!_scroll.hasClients || index < 0) return;
+    final viewport = _scroll.position.viewportDimension;
+    final target = (index * _lineExtent - viewport / 2 + _lineExtent / 2)
+        .clamp(0.0, _scroll.position.maxScrollExtent);
+    _scroll.animateTo(
+      target,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.builder(
+      controller: _scroll,
+      itemExtent: _lineExtent,
+      padding: const EdgeInsets.symmetric(vertical: 120, horizontal: 26),
+      itemCount: widget.lyrics.lines.length,
+      itemBuilder: (context, index) {
+        final line = widget.lyrics.lines[index];
+        final active = index == _current;
+        return Center(
+          child: AnimatedDefaultTextStyle(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+            style: TextStyle(
+              fontSize: active ? 16.5 : 14,
+              height: 1.35,
+              fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+              color: active
+                  ? const Color(0xFFFFFFFF)
+                  : const Color(0x66FFFFFF),
+            ),
+            child: Text(
+              line.text,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _ScrubberState extends State<_Scrubber> {

@@ -174,7 +174,7 @@ void main() {
     expect(player.sheet, isFalse);
   });
 
-  testWidgets('tapping cover or title opens the queue as a collection', (
+  testWidgets('tapping cover opens lyrics, title opens the queue as a collection', (
     tester,
   ) async {
     final (_, player) = await build(tester);
@@ -183,11 +183,15 @@ void main() {
     final rect = tester.getRect(find.byType(Capsule));
     await tester.tapAt(Offset(rect.left + 43, rect.center.dy));
     await tester.pump();
-    expect(find.byType(CollectionPage), findsOneWidget);
-    expect(find.text('2 首 · 测试'), findsOneWidget);
+    await tester.pump();
+    expect(find.byType(LyricsSheet), findsOneWidget);
+    expect(find.byType(PlayerSheet), findsNothing);
+    expect(player.sheetLyrics, isTrue);
+    expect(find.text('示例数据没有歌词'), findsOneWidget);
 
     await _systemBack(tester);
-    expect(find.byType(CollectionPage), findsNothing);
+    expect(find.byType(LyricsSheet), findsNothing);
+    expect(player.sheet, isFalse);
 
     await tester.tapAt(Offset(rect.center.dx, rect.center.dy));
     await tester.pump();

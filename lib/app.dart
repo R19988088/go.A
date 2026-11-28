@@ -184,7 +184,8 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
     });
   }
 
-  void _setSheet(bool open) => _player.showSheet(open);
+  void _setSheet(bool open, {bool lyrics = false}) =>
+      _player.showSheet(open, lyrics: lyrics);
 
   bool _darkNow() {
     if (_themeMode == 2) {
@@ -314,15 +315,21 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
                 child: Capsule(
                   player: _player,
                   onOpenSheet: () => _setSheet(true),
+                  onOpenLyrics: () => _setSheet(true, lyrics: true),
                   onOpenList: _openQueue,
                 ),
               ),
             if (_player.sheet)
               Positioned.fill(
-                child: PlayerSheet(
-                  player: _player,
-                  onClose: () => _setSheet(false),
-                ),
+                child: _player.sheetLyrics
+                    ? LyricsSheet(
+                        player: _player,
+                        onClose: () => _setSheet(false),
+                      )
+                    : PlayerSheet(
+                        player: _player,
+                        onClose: () => _setSheet(false),
+                      ),
               ),
           ],
         ),

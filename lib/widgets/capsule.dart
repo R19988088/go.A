@@ -1,7 +1,8 @@
 /// The floating capsule. The optics are the AndroidLiquidGlass reference:
 /// the reference's own rounded-rect SDF/gradient, an 8 dp real gaussian
-/// diffusion composed before a 24 dp lens, and no black outline. The tint is
-/// the dark smoked plate the app asks for in both themes, with white type.
+/// diffusion composed before a 24 dp lens. The tint is the dark smoked plate
+/// the app asks for in both themes, with white type, a fine 1 px rim and a
+/// fixed drop shadow that stays out of the Appearance dials.
 library;
 
 import 'dart:ui' as ui;
@@ -20,11 +21,13 @@ class Capsule extends StatefulWidget {
     super.key,
     required this.player,
     required this.onOpenSheet,
+    required this.onOpenLyrics,
     required this.onOpenList,
   });
 
   final PlayerController player;
   final VoidCallback onOpenSheet;
+  final VoidCallback onOpenLyrics;
   final VoidCallback onOpenList;
 
   @override
@@ -123,9 +126,15 @@ class _CapsuleState extends State<Capsule> {
             borderRadius: BorderRadius.circular(radius),
             boxShadow: const <BoxShadow>[
               BoxShadow(
-                color: Color(0x33000000),
-                blurRadius: 28,
-                offset: Offset(0, 6),
+                color: Color(0x52000000),
+                blurRadius: 14,
+                offset: Offset(0, 4),
+              ),
+              BoxShadow(
+                color: Color(0x38000000),
+                blurRadius: 40,
+                offset: Offset(0, 12),
+                spreadRadius: 3,
               ),
             ],
           ),
@@ -154,6 +163,7 @@ class _CapsuleState extends State<Capsule> {
                           _CapsuleContent(
                             player: widget.player,
                             onOpenSheet: widget.onOpenSheet,
+                            onOpenLyrics: widget.onOpenLyrics,
                             onOpenList: widget.onOpenList,
                           ),
                           if (GlassSettings.highlight > 0)
@@ -195,11 +205,13 @@ class _CapsuleContent extends StatelessWidget {
   const _CapsuleContent({
     required this.player,
     required this.onOpenSheet,
+    required this.onOpenLyrics,
     required this.onOpenList,
   });
 
   final PlayerController player;
   final VoidCallback onOpenSheet;
+  final VoidCallback onOpenLyrics;
   final VoidCallback onOpenList;
 
   @override
@@ -220,7 +232,7 @@ class _CapsuleContent extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: onOpenList,
+                  onTap: onOpenLyrics,
                   onLongPress: onOpenSheet,
                   child: SizedBox(
                     width: 46,
@@ -288,6 +300,14 @@ class _CapsuleContent extends StatelessWidget {
                               13.5,
                               weight: FontWeight.w600,
                               color: const Color(0xFFFFFFFF),
+                            ).copyWith(
+                              shadows: const <Shadow>[
+                                Shadow(
+                                  color: Color(0x99000000),
+                                  blurRadius: 8,
+                                  offset: Offset(0, 2),
+                                ),
+                              ],
                             ),
                           ),
                           const SizedBox(height: 1),
@@ -303,6 +323,14 @@ class _CapsuleContent extends StatelessWidget {
                                   style: tokText(
                                     10.5,
                                     color: const Color(0xCCFFFFFF),
+                                  ).copyWith(
+                                    shadows: const <Shadow>[
+                                      Shadow(
+                                        color: Color(0x80000000),
+                                        blurRadius: 6,
+                                        offset: Offset(0, 1),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -319,6 +347,13 @@ class _CapsuleContent extends StatelessWidget {
                                       ).copyWith(
                                         fontFeatures: <ui.FontFeature>[
                                           ui.FontFeature.tabularFigures(),
+                                        ],
+                                        shadows: const <Shadow>[
+                                          Shadow(
+                                            color: Color(0x80000000),
+                                            blurRadius: 6,
+                                            offset: Offset(0, 1),
+                                          ),
                                         ],
                                       ),
                                 ),

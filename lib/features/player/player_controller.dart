@@ -54,6 +54,10 @@ class PlayerController extends ChangeNotifier {
   bool now = false;
   String? cover;
   bool sheet = false;
+
+  /// True when the opened full player is showing timed lyrics instead of the
+  /// artwork page. The bar's cover opens straight into this mode.
+  bool sheetLyrics = false;
   String? source;
   String? notice;
   List<Track> queue = const <Track>[];
@@ -278,10 +282,12 @@ class PlayerController extends ChangeNotifier {
   }
 
   /// Opens or closes the full player without every page having to know the flag.
-  void showSheet(bool open) {
-    if (sheet == open) return;
+  /// [lyrics] selects the timed-lyrics screen; opening the artwork page clears it.
+  void showSheet(bool open, {bool lyrics = false}) {
+    final changed = sheet != open || (open && sheetLyrics != lyrics);
     sheet = open;
-    notifyListeners();
+    sheetLyrics = open && lyrics;
+    if (changed) notifyListeners();
   }
 
   /// Plays a file picked from the phone: mp3, m4a, alac, flac, ogg, wav…

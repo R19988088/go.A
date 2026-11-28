@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'format.dart';
+import 'lyrics.dart';
 import 'models.dart';
 import 'weapi.dart';
 
@@ -325,6 +326,26 @@ class Api {
       _i(first['br']),
       _s(first, 'type'),
     );
+  }
+
+  /// Timed LRC for one song. An empty `lyric` object with `nolyric` is a
+  /// legitimate instrumental, not an error, so it becomes a friendly message.
+  Future<Lyrics> lyrics(String id) async {
+    if (id.isEmpty) return Lyrics.empty('示例数据没有歌词');
+    final json = _decode(
+      await _get(
+        '/api/song/lyric?id=${Uri.encodeQueryComponent(id)}'
+        '&lv=-1&kv=-1&tv=-1',
+      ),
+    );
+    final lyric = _obj(json?['lrc']) ?? _obj(json?['lyric']);
+    final raw = lyric == null ? '' : _s(lyric, 'lyric');
+    if (raw.trim().isEmpty) {
+      return Lyrics.empty(
+        json?['nolyric'] == true ? '纯音乐，请欣赏' : '暂无歌词',
+      );
+    }
+    return Lyrics.parse(raw);
   }
 
   Future<List<Track>> albumTracks(String id) async {
