@@ -1,9 +1,9 @@
 /// The floating capsule. The optics are the AndroidLiquidGlass reference:
 /// the reference's own rounded-rect SDF/gradient, an 8 dp real gaussian
 /// diffusion composed before a 24 dp lens. The tint is the dark smoked plate
-/// the app asks for in both themes, with white type, a 10% black rim, a 1 px
-/// 80% white glowing inset shadow and a fixed drop shadow that stays out of
-/// the Appearance dials.
+/// the app asks for in both themes, with white type, a 10% black rim, a one-
+/// device-pixel 80% white core with a cool bloom and a fixed drop shadow that
+/// stays out of the Appearance dials.
 library;
 
 import 'dart:ui' as ui;
@@ -186,12 +186,12 @@ class _CapsuleState extends State<Capsule> {
                   ),
                 ),
               ),
-              // A 1 px 80% white glowing inset shadow, added inward from the
-              // edge and clipped to the capsule so it reads as a light source.
+              // A one-device-pixel white core with a cool, feathered bloom: the
+              // glow is layered light, not a solid white border.
               Positioned.fill(
                 child: IgnorePointer(
                   child: CustomPaint(
-                    painter: _InnerShadowPainter(radius: radius),
+                    painter: _InnerGlowPainter(radius: radius, dpr: dpr),
                   ),
                 ),
               ),
@@ -407,13 +407,14 @@ class _BarOutlinePainter extends CustomPainter {
       oldDelegate.radius != radius;
 }
 
-/// Draws a white glow inward from the capsule edge: a 2 px stroke clipped to
-/// the shape leaves 1 px inside, and additive blending plus a small blur make
-/// it read as emitted light instead of a second border.
-class _InnerShadowPainter extends CustomPainter {
-  const _InnerShadowPainter({required this.radius});
+/// Light, not a second border. One physical pixel of 80% white sits on the
+/// edge, while two wide, low-opacity cyan/violet layers bloom inward with
+/// `plus`, so the edge reads as emitted light rather than white paint.
+class _InnerGlowPainter extends CustomPainter {
+  const _InnerGlowPainter({required this.radius, required this.dpr});
 
   final double radius;
+  final double dpr;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -424,19 +425,38 @@ class _InnerShadowPainter extends CustomPainter {
     canvas
       ..save()
       ..clipRRect(shape);
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
-      ..color = const Color(0xCCFFFFFF)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.6)
-      ..blendMode = BlendMode.plus;
-    canvas.drawRRect(shape, paint);
+
+    void stroke(
+      double widthInDevicePx,
+      Color color, {
+      double blurInDevicePx = 0,
+    }) {
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = widthInDevicePx / dpr
+        ..color = color
+        ..blendMode = BlendMode.plus;
+      if (blurInDevicePx > 0) {
+        paint.maskFilter = MaskFilter.blur(
+          BlurStyle.normal,
+          blurInDevicePx / dpr,
+        );
+      }
+      canvas.drawRRect(shape, paint);
+    }
+
+    // The colour is the effect: cool cyan fades to violet well inside the rim.
+    stroke(42, const Color(0x0AB18CFF), blurInDevicePx: 16);
+    stroke(20, const Color(0x127FD4FF), blurInDevicePx: 6);
+    // Exactly one device pixel inside the clip, with no blur to thicken it.
+    stroke(2, const Color(0xCCFFFFFF));
+
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_InnerShadowPainter oldDelegate) =>
-      oldDelegate.radius != radius;
+  bool shouldRepaint(_InnerGlowPainter oldDelegate) =>
+      oldDelegate.radius != radius || oldDelegate.dpr != dpr;
 }
 
 /// The reference highlight is a white stroke around the rounded rect, blurred
