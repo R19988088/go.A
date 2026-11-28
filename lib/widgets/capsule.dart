@@ -1,8 +1,9 @@
 /// The floating capsule. The optics are the AndroidLiquidGlass reference:
 /// the reference's own rounded-rect SDF/gradient, an 8 dp real gaussian
 /// diffusion composed before a 24 dp lens. The tint is the dark smoked plate
-/// the app asks for in both themes, with white type, a fine 1 px rim and a
-/// fixed drop shadow that stays out of the Appearance dials.
+/// the app asks for in both themes, with white type, a 10% black rim, a 2 px
+/// 60% white inset shadow and a fixed drop shadow that stays out of the
+/// Appearance dials.
 library;
 
 import 'dart:ui' as ui;
@@ -185,7 +186,16 @@ class _CapsuleState extends State<Capsule> {
                   ),
                 ),
               ),
-              // A fine dark rim above the glass, not a configurable dial.
+              // A 2 px 60% white inner shadow, drawn inward from the edge and
+              // clipped to the capsule so it reads as an inset highlight.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: _InnerShadowPainter(radius: radius),
+                  ),
+                ),
+              ),
+              // A fine 10% black rim above the glass, not a configurable dial.
               Positioned.fill(
                 child: IgnorePointer(
                   child: CustomPaint(
@@ -384,7 +394,7 @@ class _BarOutlinePainter extends CustomPainter {
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0
-      ..color = const Color(0x4D000000);
+      ..color = const Color(0x1A000000);
     final rim = RRect.fromRectAndRadius(
       (Offset.zero & size).deflate(0.5),
       Radius.circular(radius > 0.5 ? radius - 0.5 : 0),
@@ -394,6 +404,37 @@ class _BarOutlinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BarOutlinePainter oldDelegate) =>
+      oldDelegate.radius != radius;
+}
+
+/// Draws white inward from the capsule edge: a 4 px stroke clipped to the
+/// shape leaves 2 px inside, and the small blur softens it into an inset
+/// shadow rather than a hard second border.
+class _InnerShadowPainter extends CustomPainter {
+  const _InnerShadowPainter({required this.radius});
+
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shape = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(radius),
+    );
+    canvas
+      ..save()
+      ..clipRRect(shape);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.0
+      ..color = const Color(0x99FFFFFF)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.0);
+    canvas.drawRRect(shape, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_InnerShadowPainter oldDelegate) =>
       oldDelegate.radius != radius;
 }
 
