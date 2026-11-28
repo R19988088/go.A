@@ -63,6 +63,10 @@ dependencies {
     implementation("androidx.media3:media3-datasource:1.4.1")
     implementation("androidx.media3:media3-database:1.4.1")
 
+    // MediaSessionCompat + MediaStyle notification: lock screen, Bluetooth
+    // buttons and the system transport controls all drive the same Audio.
+    implementation("androidx.media:media:1.7.0")
+
     // Real alac files fail on the phone's own decoders, so the upload stream is
     // decoded in-app by this pure-Java decoder, exactly as the Compose build did.
     implementation("com.tianscar.javasound:javasound-alac:0.2.3")

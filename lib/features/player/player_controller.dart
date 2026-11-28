@@ -43,7 +43,9 @@ class PlayerController extends ChangeNotifier {
       onEnd: () => skip(1),
       onError: _onError,
       onPlaying: _onPlaying,
+      onSystemCommand: _onSystemCommand,
     );
+    _announceMetadata();
   }
 
   final Api api;
@@ -153,6 +155,27 @@ class PlayerController extends ChangeNotifier {
       now = playing;
       notifyListeners();
     }
+  }
+
+  /// Notification/lock-screen/Bluetooth transport buttons. Play and pause are
+  /// handled natively; queue movement has to come back here where the queue is.
+  void _onSystemCommand(String command) {
+    switch (command) {
+      case 'next':
+        skip(1);
+      case 'previous':
+        rewind();
+    }
+  }
+
+  void _announceMetadata() {
+    audio.setMetadata(
+      title: track.name,
+      artist: track.artist,
+      album: source,
+      cover: cover ?? track.cover,
+      durationMs: duration.value,
+    );
   }
 
   /// The 60 Hz interpolation timer only exists while something is actually
@@ -310,6 +333,7 @@ class PlayerController extends ChangeNotifier {
     audio.loadLocal(path, true);
     now = true;
     _ensureTicker();
+    _announceMetadata();
     notifyListeners();
   }
 
@@ -330,6 +354,7 @@ class PlayerController extends ChangeNotifier {
     _rung = 0;
     _stopTicker();
     _scheduleSave();
+    _announceMetadata();
     notifyListeners();
 
     if (t.id.isEmpty) {

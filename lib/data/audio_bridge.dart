@@ -14,6 +14,17 @@ abstract class AudioOutput {
     required void Function() onEnd,
     required void Function(int code, String message, bool undecodable) onError,
     required void Function(bool playing) onPlaying,
+    void Function(String command)? onSystemCommand,
+  });
+
+  /// Pushes the current track to Android's media session: notification, lock
+  /// screen and Bluetooth controls read this, while playback itself stays here.
+  Future<void> setMetadata({
+    required String title,
+    required String artist,
+    String? album,
+    String? cover,
+    required int durationMs,
   });
 
   Future<void> load(
@@ -51,6 +62,7 @@ class NativeAudioOutput implements AudioOutput {
   void Function()? _onEnd;
   void Function(int code, String message, bool undecodable)? _onError;
   void Function(bool playing)? _onPlaying;
+  void Function(String command)? _onSystemCommand;
 
   @override
   void bind({
@@ -58,11 +70,13 @@ class NativeAudioOutput implements AudioOutput {
     required void Function() onEnd,
     required void Function(int code, String message, bool undecodable) onError,
     required void Function(bool playing) onPlaying,
+    void Function(String command)? onSystemCommand,
   }) {
     _onProgress = onProgress;
     _onEnd = onEnd;
     _onError = onError;
     _onPlaying = onPlaying;
+    _onSystemCommand = onSystemCommand;
     _subscription?.cancel();
     _subscription = _events.receiveBroadcastStream().listen(_handle);
   }
@@ -82,6 +96,9 @@ class NativeAudioOutput implements AudioOutput {
         );
       case 'playing':
         _onPlaying?.call(event['playing'] == true);
+      case 'command':
+        final command = event['command'];
+        if (command is String) _onSystemCommand?.call(command);
     }
   }
 
@@ -126,6 +143,21 @@ class NativeAudioOutput implements AudioOutput {
     'playAlacFile',
     <String, Object?>{'path': path, 'autoplay': autoplay},
   );
+
+  @override
+  Future<void> setMetadata({
+    required String title,
+    required String artist,
+    String? album,
+    String? cover,
+    required int durationMs,
+  }) => _call<void>('setMetadata', <String, Object?>{
+    'title': title,
+    'artist': artist,
+    'album': album,
+    'cover': cover,
+    'durationMs': durationMs,
+  });
 
   @override
   Future<void> play() => _call<void>('play');

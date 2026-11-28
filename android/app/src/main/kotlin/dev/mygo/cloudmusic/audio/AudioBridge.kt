@@ -1,6 +1,5 @@
 package dev.mygo.cloudmusic.audio
 
-import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.PlaybackException
@@ -16,9 +15,10 @@ import io.flutter.plugin.common.MethodChannel
  * exactly as the Compose PlayerState/Audio split worked. Keeping the split
  * here means a Flutter UI bug can never stall the sound.
  */
-class AudioBridge(context: Context) : MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
-    private val app = context.applicationContext
-    private val audio = Audio(app)
+class AudioBridge(
+    private val audio: Audio,
+    private val system: SystemPlayback,
+) : MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
     private val main = Handler(Looper.getMainLooper())
 
     @Volatile
@@ -26,10 +26,15 @@ class AudioBridge(context: Context) : MethodChannel.MethodCallHandler, EventChan
 
     init {
         audio.onProgress = { at, total ->
+            system.onProgress(at, total)
             emit(mapOf("type" to "progress", "position" to at, "duration" to total))
         }
-        audio.onEnd = { emit(mapOf("type" to "ended")) }
+        audio.onEnd = {
+            system.onEnded()
+            emit(mapOf("type" to "ended"))
+        }
         audio.onFail = { code, message ->
+            system.onPlaying(false)
             emit(
                 mapOf(
                     "type" to "error",
@@ -39,7 +44,13 @@ class AudioBridge(context: Context) : MethodChannel.MethodCallHandler, EventChan
                 )
             )
         }
-        audio.onPlaying = { playing -> emit(mapOf("type" to "playing", "playing" to playing)) }
+        audio.onPlaying = { playing ->
+            system.onPlaying(playing)
+            emit(mapOf("type" to "playing", "playing" to playing))
+        }
+        system.onCommand = { command ->
+            emit(mapOf("type" to "command", "command" to command))
+        }
     }
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
@@ -96,6 +107,17 @@ class AudioBridge(context: Context) : MethodChannel.MethodCallHandler, EventChan
                 result.success(null)
             }
 
+            "setMetadata" -> {
+                system.setMetadata(
+                    title = call.argument<String>("title").orEmpty(),
+                    artist = call.argument<String>("artist").orEmpty(),
+                    album = call.argument<String>("album"),
+                    cover = call.argument<String>("cover"),
+                    durationMs = call.argument<Int>("durationMs") ?: 0,
+                )
+                result.success(null)
+            }
+
             "play" -> {
                 audio.resume()
                 result.success(null)
@@ -134,6 +156,8 @@ class AudioBridge(context: Context) : MethodChannel.MethodCallHandler, EventChan
 
     fun release() {
         sink = null
-        audio.release()
+        // The Audio and the media session belong to the application: a Flutter
+        // engine teardown must not stop the foreground playback service.
+        system.onCommand = null
     }
 }

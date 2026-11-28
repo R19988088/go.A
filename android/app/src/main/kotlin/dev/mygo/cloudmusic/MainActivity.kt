@@ -1,8 +1,11 @@
 package dev.mygo.cloudmusic
 
+import android.Manifest
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import dev.mygo.cloudmusic.audio.AudioBridge
 import io.flutter.embedding.android.FlutterActivity
@@ -35,13 +38,20 @@ class MainActivity : FlutterActivity() {
         // Capture the launch intent before super.onCreate spins up the engine.
         pendingOpen = intent?.let { openedUri(it) }
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0x52)
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
 
-        val bridge = AudioBridge(this)
+        val app = application as MyGoApplication
+        val bridge = AudioBridge(app.audio, app.system)
         audioBridge = bridge
         MethodChannel(messenger, "dev.mygo.cloudmusic/audio").setMethodCallHandler(bridge)
         EventChannel(messenger, "dev.mygo.cloudmusic/audio/events").setStreamHandler(bridge)

@@ -95,4 +95,22 @@ void main() {
     player.showSheet(false);
     expect(player.sheet, isFalse);
   });
+
+  test('system next and previous drive the same queue as the app buttons', () {
+    player.playQueue(tracks, 0, null, '测试');
+    audio.systemCommand?.call('next');
+    expect(player.index, 1);
+    expect(player.track.name, '第二首');
+    audio.systemCommand?.call('previous');
+    expect(player.index, 0);
+    expect(player.track.name, '第一首');
+  });
+
+  test('the track metadata reaches the system media session', () {
+    player.playQueue(tracks, 1, null, '测试');
+    expect(audio.lastMetadata?['title'], '第二首');
+    expect(audio.lastMetadata?['artist'], 'B');
+    expect(audio.lastMetadata?['album'], '测试');
+    expect(audio.lastMetadata?['durationMs'], 60000);
+  });
 }

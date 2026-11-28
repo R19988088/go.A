@@ -9,11 +9,13 @@ class FakeAudioOutput implements AudioOutput {
   void Function()? end;
   void Function(int code, String message, bool undecodable)? error;
   void Function(bool playing)? playing;
+  void Function(String command)? systemCommand;
 
   final List<String> calls = <String>[];
   String? lastUrl;
   String? lastLocal;
   String? lastAlac;
+  Map<String, Object?>? lastMetadata;
 
   @override
   void bind({
@@ -21,11 +23,31 @@ class FakeAudioOutput implements AudioOutput {
     required void Function() onEnd,
     required void Function(int code, String message, bool undecodable) onError,
     required void Function(bool playing) onPlaying,
+    void Function(String command)? onSystemCommand,
   }) {
     progress = onProgress;
     end = onEnd;
     error = onError;
     playing = onPlaying;
+    systemCommand = onSystemCommand;
+  }
+
+  @override
+  Future<void> setMetadata({
+    required String title,
+    required String artist,
+    String? album,
+    String? cover,
+    required int durationMs,
+  }) async {
+    calls.add('setMetadata');
+    lastMetadata = <String, Object?>{
+      'title': title,
+      'artist': artist,
+      'album': album,
+      'cover': cover,
+      'durationMs': durationMs,
+    };
   }
 
   @override

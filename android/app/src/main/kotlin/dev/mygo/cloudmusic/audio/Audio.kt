@@ -134,12 +134,14 @@ class Audio(private val app: Context) {
         platform?.pause()
         active?.pause()
         if (alacOn) alac?.pause()
+        if (platform != null) onPlaying?.invoke(false)
     }
 
     fun resume() {
         platform?.start()
         active?.play()
         if (alacOn) alac?.play()
+        if (platform != null) onPlaying?.invoke(true)
     }
 
     fun seekTo(ms: Int) {
@@ -159,6 +161,7 @@ class Audio(private val app: Context) {
         active?.clearMediaItems()
         active = null
         localUri = null
+        onPlaying?.invoke(false)
     }
 
     fun release() {
@@ -266,10 +269,14 @@ class Audio(private val app: Context) {
         )
         mp.setOnPreparedListener {
             it.start()
+            onPlaying?.invoke(true)
             report()
             startTicker()
         }
-        mp.setOnCompletionListener { onEnd?.invoke() }
+        mp.setOnCompletionListener {
+            onPlaying?.invoke(false)
+            onEnd?.invoke()
+        }
         mp.setOnErrorListener { _, what, _ ->
             onFail?.invoke(what, "本地文件解不了（$what）")
             true
