@@ -1,9 +1,9 @@
 /// The floating capsule. The optics are the AndroidLiquidGlass reference:
 /// the reference's own rounded-rect SDF/gradient, an 8 dp real gaussian
 /// diffusion composed before a 24 dp lens. The tint is the dark smoked plate
-/// the app asks for in both themes, with white type, a 10% black rim, a 2 px
-/// 60% white inset shadow and a fixed drop shadow that stays out of the
-/// Appearance dials.
+/// the app asks for in both themes, with white type, a 10% black rim, a 1 px
+/// 80% white glowing inset shadow and a fixed drop shadow that stays out of
+/// the Appearance dials.
 library;
 
 import 'dart:ui' as ui;
@@ -186,8 +186,8 @@ class _CapsuleState extends State<Capsule> {
                   ),
                 ),
               ),
-              // A 2 px 60% white inner shadow, drawn inward from the edge and
-              // clipped to the capsule so it reads as an inset highlight.
+              // A 1 px 80% white glowing inset shadow, added inward from the
+              // edge and clipped to the capsule so it reads as a light source.
               Positioned.fill(
                 child: IgnorePointer(
                   child: CustomPaint(
@@ -407,9 +407,9 @@ class _BarOutlinePainter extends CustomPainter {
       oldDelegate.radius != radius;
 }
 
-/// Draws white inward from the capsule edge: a 4 px stroke clipped to the
-/// shape leaves 2 px inside, and the small blur softens it into an inset
-/// shadow rather than a hard second border.
+/// Draws a white glow inward from the capsule edge: a 2 px stroke clipped to
+/// the shape leaves 1 px inside, and additive blending plus a small blur make
+/// it read as emitted light instead of a second border.
 class _InnerShadowPainter extends CustomPainter {
   const _InnerShadowPainter({required this.radius});
 
@@ -426,9 +426,10 @@ class _InnerShadowPainter extends CustomPainter {
       ..clipRRect(shape);
     final paint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.0
-      ..color = const Color(0x99FFFFFF)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.0);
+      ..strokeWidth = 2.0
+      ..color = const Color(0xCCFFFFFF)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.6)
+      ..blendMode = BlendMode.plus;
     canvas.drawRRect(shape, paint);
     canvas.restore();
   }
