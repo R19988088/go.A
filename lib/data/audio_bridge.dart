@@ -38,6 +38,14 @@ abstract class AudioOutput {
 
   Future<void> playAlacFile(String path, bool autoplay);
 
+  /// The same url handed to the platform player: it buffers as it plays, so a
+  /// file ExoPlayer cannot decode starts without a full download first.
+  Future<void> playStream(
+    String url, {
+    required Map<String, String> headers,
+    required bool autoplay,
+  });
+
   Future<void> play();
 
   Future<void> pause();
@@ -143,6 +151,17 @@ class NativeAudioOutput implements AudioOutput {
     'playAlacFile',
     <String, Object?>{'path': path, 'autoplay': autoplay},
   );
+
+  @override
+  Future<void> playStream(
+    String url, {
+    required Map<String, String> headers,
+    required bool autoplay,
+  }) => _call<void>('stream', <String, Object?>{
+    'url': url,
+    'headers': headers,
+    'autoplay': autoplay,
+  });
 
   @override
   Future<void> setMetadata({

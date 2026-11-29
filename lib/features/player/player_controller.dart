@@ -81,6 +81,30 @@ class PlayerController extends ChangeNotifier {
   int _token = 0;
   bool _prepared = false;
   int _rung = 0;
+
+  /// Set once per track, when every ExoPlayer rung failed and the file goes
+  /// through our own decoder instead.
+  bool _ownDecoderTried = false;
+
+  /// The track id whose stream only our own decoder can play, remembered so
+  /// later plays and quality switches skip the failing streams.
+  String? _ownDecoderForId;
+
+  /// The stream this track resolved to, kept so the system player can be given
+  /// the same url without asking the API again.
+  String? _streamUrl;
+
+  /// This stream is an upload: every quality rung hands back the same file, so
+  /// stepping the ladder only fails four times and delays the start.
+  bool _upload = false;
+
+  /// The system player has already been tried on this stream.
+  bool _platformTried = false;
+
+  /// A quality switch is in flight, and this is the level to go back to if the
+  /// new one cannot be played.
+  bool _switching = false;
+  Quality? _revertQuality;
   bool _lastAutoplay = true;
 
   /// The snapshot written on track changes and on app pause. The queue can be
@@ -143,15 +167,28 @@ class PlayerController extends ChangeNotifier {
   }
 
   void _onPlaying(bool playing) {
+    var changed = false;
     if (playing) {
       _baseAt = DateTime.now().millisecondsSinceEpoch;
+      _switching = false;
+      _revertQuality = null;
       _ensureTicker();
+      // The engine is really running: whatever we said while switching engines
+      // ("换用内置解码器…", "正在下载…") has done its job and must go away.
+      final said = notice;
+      if (said != null &&
+          (said.startsWith('换用') ||
+              said.startsWith('正在') ||
+              said.startsWith('下载'))) {
+        notice = null;
+        changed = true;
+      }
     } else {
       _basePosition = position.value;
       _stopTicker();
       _scheduleSave();
     }
-    if (now != playing) {
+    if (now != playing || changed) {
       now = playing;
       notifyListeners();
     }
@@ -190,17 +227,116 @@ class PlayerController extends ChangeNotifier {
   }
 
   void _onError(int code, String message, bool undecodable) {
-    // A container or codec the phone cannot decode: drop a rung and retry.
-    if (undecodable && _rung < _ladder().length - 1) {
-      _rung += 1;
-      notice = null;
-      fetch(track, _lastAutoplay);
-    } else {
+    // The platform player refused this stream too (negative code): no other
+    // rung will help, so fetch the file and decode it ourselves.
+    if (code < 0) {
+      if (!_ownDecoderTried) {
+        _ownDecoderTried = true;
+        _playThroughOwnDecoder();
+        return;
+      }
       notice = message;
       now = false;
       _stopTicker();
       notifyListeners();
+      return;
     }
+    if (undecodable) {
+      // An upload answers every rung with the same file: walking the ladder just
+      // fails four times and makes the start look like a download.
+      if (!_upload && _rung < _ladder().length - 1) {
+        _rung += 1;
+        notice = null;
+        fetch(track, _lastAutoplay);
+        return;
+      }
+      // Before giving up on the stream, hand the same url to the platform
+      // player: it reads the codec configuration from the container itself,
+      // which is exactly what Xiaomi's alac decoder insists on.
+      if (!local && track.id.isNotEmpty && _streamUrl != null && !_platformTried) {
+        _platformTried = true;
+        _playOnPlatformStream();
+        return;
+      }
+      if (!local && track.id.isNotEmpty && !_ownDecoderTried) {
+        _ownDecoderTried = true;
+        _playThroughOwnDecoder();
+        return;
+      }
+    }
+    // Losing the song because one quality does not decode is not acceptable:
+    // step back to the level that was playing and start it again.
+    if (_switching) {
+      _failSwitch();
+      return;
+    }
+    notice = message;
+    now = false;
+    _stopTicker();
+    notifyListeners();
+  }
+
+  /// ExoPlayer could not hand this stream to any codec; our own decoder reads
+  /// the same url off the network as it plays, so the sound starts now instead
+  /// of after a download.
+  Future<void> _playOnPlatformStream() async {
+    final url = _streamUrl;
+    if (url == null) {
+      _playThroughOwnDecoder();
+      return;
+    }
+    notice = '换用内置解码器…';
+    _prepared = true;
+    notifyListeners();
+    await audio.playStream(
+      url,
+      headers: _streamHeaders,
+      autoplay: _lastAutoplay,
+    );
+    notifyListeners();
+  }
+
+  /// A quality switch could not produce a stream: put the old level back and
+  /// resume it, so the page keeps playing instead of showing an error.
+  void _failSwitch() {
+    final back = _revertQuality;
+    _switching = false;
+    _revertQuality = null;
+    if (back == null) return;
+    quality = back;
+    SettingsStore.save(quality);
+    _rung = 0;
+    _ownDecoderTried = false;
+    final label = back.label;
+    notice = '这个音质放不了，已回到 $label';
+    notifyListeners();
+    Timer(const Duration(seconds: 3), () {
+      if (notice == '这个音质放不了，已回到 $label') {
+        notice = null;
+        notifyListeners();
+      }
+    });
+    fetch(track, true);
+  }
+
+  /// Last resort for a stream no phone codec takes: fetch it once and decode it
+  /// ourselves. Slower to start (it downloads first), but it is the only route
+  /// for alac uploads and other files the platform refuses.
+  Future<void> _playThroughOwnDecoder() async {
+    final mine = _token;
+    _ownDecoderForId = track.id;
+    notice = '换用内置解码器…';
+    // The broken stream must not keep running underneath the download.
+    audio.stop();
+    notifyListeners();
+    final sound = await _songUrl(track.id, 'standard', 'flac');
+    if (mine != _token) return;
+    if (sound == null) {
+      notice = '这首歌取不到地址';
+      notifyListeners();
+      return;
+    }
+    await _openUpload(track, sound, mine, _lastAutoplay);
   }
 
   void _tick(Timer timer) {
@@ -246,12 +382,10 @@ class PlayerController extends ChangeNotifier {
       _scheduleSave();
       notifyListeners();
     } else if (_prepared) {
+      // Resume is confirmed by the engine too: if focus is gone the stream will
+      // not start, and the button must say so instead of showing "playing".
       _baseAt = DateTime.now().millisecondsSinceEpoch;
       audio.play();
-      now = true;
-      _ensureTicker();
-      _scheduleSave();
-      notifyListeners();
     } else if (local && localPath != null) {
       playLocal(localPath!, track.name);
     } else {
@@ -291,15 +425,32 @@ class PlayerController extends ChangeNotifier {
 
   /// Steps the quality up one rung: 标准 → 较高 → 极高 → 无损 → Hi-Res → 标准.
   void cycleQuality() {
+    if (_switching) return;
+    final previous = quality;
     quality = quality.next;
     SettingsStore.save(quality);
-    notice = quality.label;
+    final label = quality.label;
+    notice = label;
     notifyListeners();
+    // The new level is a confirmation, not a status: it clears itself, so it
+    // never sits on the page looking like a problem.
+    Timer(const Duration(seconds: 2), () {
+      if (notice == label) {
+        notice = null;
+        notifyListeners();
+      }
+    });
     if (!local && track.id.isNotEmpty) {
       _rung = 0;
+      // A switch is a fresh attempt at this track, so the own-decoder route is
+      // open again: without this the second switch on a track the platform
+      // cannot decode would fail where the first one succeeded.
+      _ownDecoderTried = false;
       _prepared = false;
       now = false;
       _stopTicker();
+      _switching = true;
+      _revertQuality = previous;
       fetch(track, true);
     }
   }
@@ -352,6 +503,9 @@ class PlayerController extends ChangeNotifier {
     _prepared = false;
     now = false;
     _rung = 0;
+    _ownDecoderTried = false;
+    _switching = false;
+    _revertQuality = null;
     _stopTicker();
     _scheduleSave();
     _announceMetadata();
@@ -367,38 +521,40 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> fetch(Track t, bool autoplay) async {
     final mine = ++_token;
-    if (t.cloud) {
-      // The whole drive wants the original file at full quality.
-      audio.stop();
-      final sound = await _songUrl(t.id, 'lossless', 'flac');
+    _upload = false;
+    _platformTried = false;
+    _streamUrl = null;
+    // A file a previous play already downloaded starts at once and needs no
+    // network: that is the fast route once a track has gone through our decoder.
+    if (!local && _ownDecoderForId == t.id && await _playOwnedFile(t, autoplay)) {
       if (mine != _token) return;
-      if (sound == null) {
-        notice = '这首歌取不到地址';
-        notifyListeners();
-        return;
-      }
-      await _openUpload(t, sound, mine, autoplay);
+      notifyListeners();
       return;
     }
-    final runs = _ladder();
+    // The cloud drive always wants the original file at full quality; everything
+    // else walks the quality ladder from wherever the last attempt stopped.
+    final runs = t.cloud
+        ? <(String, String)>[('lossless', 'flac')]
+        : _ladder();
     final (level, type) = runs[_rung.clamp(0, runs.length - 1)];
     final sound = await _songUrl(t.id, level, type);
     if (mine != _token) return;
     if (sound == null) {
+      if (_switching) {
+        _failSwitch();
+        return;
+      }
       notice = '这首歌暂无版权';
       now = false;
       notifyListeners();
       return;
     }
     if (sound.trial) notice = 'VIP 专享，仅能试听片段';
-    // An upload also turns up inside ordinary playlists, and it comes back as an
-    // m4a whose audio may be alac — no phone codec takes it. Route by the stream
-    // itself instead of by which tab it was opened from.
-    if (_isUpload(sound.url)) {
-      audio.stop();
-      await _openUpload(t, sound, mine, autoplay);
-      return;
-    }
+    // An upload turns up inside ordinary playlists too, and every level hands
+    // back the same file: stream it like any other song and only fall back when
+    // the phone really cannot decode it.
+    _upload = _isUpload(sound.url);
+    _streamUrl = sound.url;
     _prepared = true;
     await audio.load(
       sound.url,
@@ -407,10 +563,10 @@ class PlayerController extends ChangeNotifier {
       autoplay: autoplay,
     );
     if (mine != _token) return;
-    if (autoplay) {
-      now = true;
-      _ensureTicker();
-    }
+    // The transport follows the engine, not the request: `now` turns true only
+    // when the native player reports it is actually playing. Otherwise a stream
+    // the system silences (a ringing phone mutes every media player) would still
+    // show a pause button and a moving bar with no sound behind it.
     notifyListeners();
   }
 
@@ -424,6 +580,17 @@ class PlayerController extends ChangeNotifier {
 
   bool _isUpload(String url) => url.contains('privatecloud');
 
+  /// A file a previous play left on disk: playing it needs no network at all,
+  /// which is the only fast route for a codec no phone engine takes.
+  Future<bool> _playOwnedFile(Track t, bool autoplay) async {
+    final file = File(AppPaths.alacFile(t.id));
+    if (!await file.exists() || await file.length() < 1024 * 1024) return false;
+    notice = null;
+    _prepared = true;
+    await audio.playAlacFile(file.path, autoplay);
+    return true;
+  }
+
   /// An upload: download once, then hand the file to the built-in decoder, which
   /// plays alac and falls back to the platform player for anything else.
   Future<void> _openUpload(
@@ -434,7 +601,7 @@ class PlayerController extends ChangeNotifier {
   ) async {
     final file = File(AppPaths.alacFile(t.id));
     if (!await file.exists() || await file.length() < 1024 * 1024) {
-      notice = '准备中…';
+      notice = '正在下载这首上传…';
       notifyListeners();
       final ok = await api.download(
         sound.url,
@@ -449,6 +616,10 @@ class PlayerController extends ChangeNotifier {
       );
       if (mine != _token) return;
       if (!ok) {
+        if (_switching) {
+          _failSwitch();
+          return;
+        }
         notice = '下载失败，检查一下网络';
         notifyListeners();
         return;

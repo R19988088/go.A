@@ -24,12 +24,14 @@ class Capsule extends StatefulWidget {
     required this.onOpenSheet,
     required this.onOpenLyrics,
     required this.onOpenList,
+    required this.onOpenSong,
   });
 
   final PlayerController player;
   final VoidCallback onOpenSheet;
   final VoidCallback onOpenLyrics;
   final VoidCallback onOpenList;
+  final VoidCallback onOpenSong;
 
   @override
   State<Capsule> createState() => _CapsuleState();
@@ -166,6 +168,7 @@ class _CapsuleState extends State<Capsule> {
                             onOpenSheet: widget.onOpenSheet,
                             onOpenLyrics: widget.onOpenLyrics,
                             onOpenList: widget.onOpenList,
+                            onOpenSong: widget.onOpenSong,
                           ),
                           if (GlassSettings.highlight > 0)
                             Positioned.fill(
@@ -217,12 +220,14 @@ class _CapsuleContent extends StatelessWidget {
     required this.onOpenSheet,
     required this.onOpenLyrics,
     required this.onOpenList,
+    required this.onOpenSong,
   });
 
   final PlayerController player;
   final VoidCallback onOpenSheet;
   final VoidCallback onOpenLyrics;
   final VoidCallback onOpenList;
+  final VoidCallback onOpenSong;
 
   @override
   Widget build(BuildContext context) {
@@ -242,7 +247,7 @@ class _CapsuleContent extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: onOpenLyrics,
+                  onTap: onOpenSong,
                   onLongPress: onOpenSheet,
                   child: SizedBox(
                     width: 46,

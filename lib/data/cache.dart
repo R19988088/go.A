@@ -11,8 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models.dart';
 
-class SessionCache {
-  static const String _scrollKey = 'mygo.scrolls';
+class SessionCache {  static const String _scrollKey = 'mygo.scrolls';
   static const String _tabKey = 'mygo.tab';
 
   static final Map<String, List<Track>> _tracks = <String, List<Track>>{};
@@ -90,11 +89,7 @@ class SessionCache {
   /// Scroll position for a vertical list, keyed by whatever screen it belongs to.
   static ScrollController list(String key) {
     return _scrolls.putIfAbsent(key, () {
-      final controller = ScrollController(
-        initialScrollOffset: (_offsets[key] ?? 0.0)
-            .clamp(0.0, double.infinity)
-            .toDouble(),
-      );
+      final controller = _RestoringScrollController(key);
       controller.addListener(() => _remember(key, controller.offset));
       return controller;
     });
@@ -109,5 +104,31 @@ class SessionCache {
       if (prefs == null) return;
       unawaited(prefs.setString(_scrollKey, jsonEncode(_offsets)));
     });
+  }
+}
+
+/// Re-attaching a plain [ScrollController] resets the list to its original
+/// `initialScrollOffset`, so leaving a playlist came back to where the grid was
+/// the first time it opened. This one starts every new position at the offset
+/// the list was last left at, which is what "back to where I was" means.
+class _RestoringScrollController extends ScrollController {
+  _RestoringScrollController(this.key);
+
+  final String key;
+
+  @override
+  ScrollPosition createScrollPosition(
+    ScrollPhysics physics,
+    ScrollContext context,
+    ScrollPosition? oldPosition,
+  ) {
+    return ScrollPositionWithSingleContext(
+      physics: physics,
+      context: context,
+      initialPixels: SessionCache._offsets[key] ?? 0.0,
+      keepScrollOffset: keepScrollOffset,
+      oldPosition: oldPosition,
+      debugLabel: debugLabel,
+    );
   }
 }

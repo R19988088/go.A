@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -43,6 +44,9 @@ class Audio(private val app: Context) {
     /** Local files that ExoPlayer cannot configure (alac) fall back to the platform player. */
     private var platform: MediaPlayer? = null
 
+    /** The platform player is reading a url, not a file: its failures mean the codec refused the stream. */
+    private var platformIsStream = false
+
     /** Alac runs on our own Java decoder, which no platform codec could replace. */
     private var alac: AlacPlayer? = null
     private var alacOn = false
@@ -65,6 +69,25 @@ class Audio(private val app: Context) {
         StreamCache.use(cacheKey)
         val exo = net ?: buildNet(headers).also { net = it }
         start(exo, MediaItem.Builder().setUri(url).setMediaId(cacheKey).build(), autoplay)
+    }
+
+    /**
+     * The same url, decoded by our own decoder: the platform extractor reads the
+     * samples off the network as they arrive, so an alac upload starts playing
+     * instead of being downloaded to disk first.
+     */
+    fun playStream(url: String, headers: Map<String, String>, autoplay: Boolean = true) {
+        stopTicker()
+        active?.stop()
+        active?.clearMediaItems()
+        active = null
+        releasePlatform()
+        localUri = null
+        platformIsStream = true
+        alacOn = true
+        alacPlayer().open(Uri.parse(url), 0, autoplay, headers)
+        if (autoplay) onPlaying?.invoke(true)
+        startTicker()
     }
 
     /** A file on this device, no cache in between. Takes a uri or a plain path. */
@@ -98,6 +121,7 @@ class Audio(private val app: Context) {
         active?.stop()
         active?.clearMediaItems()
         releasePlatform()
+        platformIsStream = false
         alacOn = true
         localUri = uri
         alacPlayer().open(uri, 0, autoplay)
@@ -110,7 +134,11 @@ class Audio(private val app: Context) {
     private fun alacPlayer(): AlacPlayer = alac ?: AlacPlayer(app).also { player ->
         player.onProgress = { at, total -> onProgress?.invoke(at, total) }
         player.onEnd = { onEnd?.invoke() }
-        player.onFail = { message -> onFail?.invoke(0, message) }
+        player.onFail = { message ->
+            // -1 means "this stream cannot be decoded here", so Dart knows to
+            // fetch the file and try it from disk before giving up.
+            onFail?.invoke(if (platformIsStream) -1 else 0, message)
+        }
         player.onPlaying = { isPlaying -> onPlaying?.invoke(isPlaying) }
         alac = player
     }
@@ -118,6 +146,7 @@ class Audio(private val app: Context) {
     private fun start(exo: ExoPlayer, item: MediaItem, autoplay: Boolean) {
         stopTicker()
         alacOn = false
+        platformIsStream = false
         alac?.stop()
         if (active !== exo) {
             active?.stop()
@@ -131,14 +160,16 @@ class Audio(private val app: Context) {
     }
 
     fun pause() {
-        platform?.pause()
+        // A stream can be paused while it is still preparing; the platform player
+        // throws in that state, so every call is best-effort.
+        platform?.let { runCatching { it.pause() } }
         active?.pause()
         if (alacOn) alac?.pause()
         if (platform != null) onPlaying?.invoke(false)
     }
 
     fun resume() {
-        platform?.start()
+        platform?.let { runCatching { it.start() } }
         active?.play()
         if (alacOn) alac?.play()
         if (platform != null) onPlaying?.invoke(true)
@@ -156,6 +187,7 @@ class Audio(private val app: Context) {
         stopTicker()
         releasePlatform()
         alacOn = false
+        platformIsStream = false
         alac?.stop()
         active?.stop()
         active?.clearMediaItems()
@@ -190,7 +222,15 @@ class Audio(private val app: Context) {
     private fun build(sources: DefaultMediaSourceFactory): ExoPlayer {
         val exo = ExoPlayer.Builder(app)
             .setMediaSourceFactory(sources)
-            .setRenderersFactory(DefaultRenderersFactory(app).setMediaCodecSelector(hardwareFirst))
+            .setRenderersFactory(
+                DefaultRenderersFactory(app)
+                    // Xiaomi's flac/alac decoders reject real files outright; when
+                    // one codec fails, try the next one for the same mime before
+                    // giving up. Without this a flac stream dies on the first
+                    // decoder instead of falling back to the software one.
+                    .setEnableDecoderFallback(true)
+                    .setMediaCodecSelector(codecSelector),
+            )
             .build()
         exo.setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true)
         // Keeps decoding with the screen off, which needs WAKE_LOCK in the manifest.
@@ -204,6 +244,7 @@ class Audio(private val app: Context) {
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                android.util.Log.w("MyGoAudio", "player error ${error.errorCodeName} mime=${error.cause?.javaClass?.simpleName}: ${error.message}")
                 // Xiaomi's alac decoder rejects the cookie ExoPlayer hands it; the
                 // platform player reads it from the container itself, so retry there.
                 val file = if (exo === local) localUri else null
@@ -221,10 +262,20 @@ class Audio(private val app: Context) {
         return exo
     }
 
-    /** Xiaomi's software alac decoder rejects plenty of real files; try the hardware one first. */
-    private val hardwareFirst = MediaCodecSelector { mime, secure, tunnel ->
-        MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel)
-            .sortedByDescending { if (it.name.contains(".hw.")) 1 else 0 }
+    /**
+     * Hardware first for the codecs a phone does well, software first for flac
+     * and alac: Xiaomi's hardware decoders for those two fail on real files
+     * (alac rejects ExoPlayer's cookie, flac blows up mid-stream), while the
+     * platform software decoders handle both.
+     */
+    private val codecSelector = MediaCodecSelector { mime, secure, tunnel ->
+        val infos = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel)
+        val softwareFirst =
+            mime == MimeTypes.AUDIO_FLAC || mime == MimeTypes.AUDIO_ALAC
+        infos.sortedBy { info ->
+            val hw = if (info.name.contains(".hw.")) 1 else 0
+            if (softwareFirst) hw else -hw
+        }
     }
 
     private fun friendly(error: PlaybackException): String = when (error.errorCode) {
@@ -252,11 +303,15 @@ class Audio(private val app: Context) {
     }
 
     /**
-     * Last resort for a local file ExoPlayer cannot hand to the codec: the
-     * platform player reads the container's own configuration, which is what
-     * Xiaomi's alac decoder insists on.
+     * The platform player, which reads the container's own configuration — the
+     * one thing Xiaomi's alac decoder insists on. Given a url it streams
+     * instead of downloading the file first.
      */
-    private fun playOnPlatform(uri: Uri) {
+    private fun playOnPlatform(
+        uri: Uri,
+        headers: Map<String, String>? = null,
+        autoplay: Boolean = true,
+    ) {
         releasePlatform()
         stopTicker()
         val mp = MediaPlayer()
@@ -268,8 +323,8 @@ class Audio(private val app: Context) {
                 .build(),
         )
         mp.setOnPreparedListener {
-            it.start()
-            onPlaying?.invoke(true)
+            if (autoplay) it.start()
+            onPlaying?.invoke(autoplay)
             report()
             startTicker()
         }
@@ -277,15 +332,27 @@ class Audio(private val app: Context) {
             onPlaying?.invoke(false)
             onEnd?.invoke()
         }
-        mp.setOnErrorListener { _, what, _ ->
-            onFail?.invoke(what, "本地文件解不了（$what）")
+        mp.setOnErrorListener { _, what, extra ->
+            android.util.Log.w("MyGoAudio", "platform error $what/$extra")
+            // A stream the platform player cannot take is not a network problem:
+            // hand back -1 so Dart can fetch the file and decode it itself.
+            if (platformIsStream) {
+                onFail?.invoke(-1, "系统播放器放不了这个音源")
+            } else {
+                onFail?.invoke(what, "本地文件解不了（$what）")
+            }
             true
         }
         try {
             // The app opens the fd and hands it over, so app-private files work too.
-            mp.setDataSource(app, uri)
+            if (headers != null) {
+                mp.setDataSource(app, uri, headers)
+            } else {
+                mp.setDataSource(app, uri)
+            }
         } catch (e: Exception) {
-            onFail?.invoke(0, "打不开这个文件")
+            android.util.Log.w("MyGoAudio", "platform source failed: $e")
+            onFail?.invoke(if (platformIsStream) -1 else 0, "打不开这个音源")
             releasePlatform()
             return
         }

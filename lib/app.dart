@@ -22,7 +22,7 @@ import 'features/home/home_page.dart';
 import 'features/login/login_page.dart';
 import 'features/player/player_controller.dart';
 import 'features/player/player_sheet.dart';
-import 'features/song/song_page.dart';
+import 'features/song/immersive_song_page.dart';
 import 'theme/tokens.dart';
 import 'widgets/app_menu.dart';
 import 'widgets/capsule.dart';
@@ -48,10 +48,14 @@ class MyGoApp extends StatefulWidget {
 }
 
 class _Layer {
-  const _Layer(this.item, [this.track]);
+  _Layer(this.item, [this.track]);
 
   final Item item;
   final Track? track;
+
+  /// One level's identity for as long as it is open: the widget under it keeps
+  /// its state across every push and pop around it.
+  final Key key = UniqueKey();
 }
 
 class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
@@ -278,16 +282,45 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
   void _openQueue() {
     final queue = _player.queue;
     if (queue.isEmpty) return;
-    _open(
-      Item(
-        id: 'queue-${DateTime.now().microsecondsSinceEpoch}',
-        kind: Kind.playlist,
-        name: '正在播放',
-        sub: '${queue.length} 首 · ${_player.source ?? '我的收藏'}',
-        cover: _player.cover ?? '',
-        tracks: queue,
-      ),
+    final item = Item(
+      id: 'queue-${DateTime.now().microsecondsSinceEpoch}',
+      kind: Kind.playlist,
+      name: '正在播放',
+      sub: '${queue.length} 首 · ${_player.source ?? '我的收藏'}',
+      cover: _player.cover ?? '',
+      tracks: queue,
     );
+    setState(() {
+      // The queue belongs beside the song, not on top of it: opened from a song
+      // page it replaces that page, so closing the list lands on the album or
+      // playlist it came from instead of the song page again.
+      if (_stack.isNotEmpty && _stack.last.track != null) _stack.removeLast();
+      _stack.add(_Layer(item));
+    });
+  }
+
+  /// The capsule's cover is the shortcut into level three for whatever is
+  /// playing: the same immersive page the collection rows open.
+  void _openNowPlaying() {
+    if (_player.queue.isEmpty) return;
+    final track = _player.track;
+    // Already on that song's page: the tap should do nothing rather than stack
+    // a second copy of it.
+    if (_stack.isNotEmpty &&
+        _stack.last.track != null &&
+        _stack.last.track!.id.isNotEmpty &&
+        _stack.last.track!.id == track.id) {
+      return;
+    }
+    final item = Item(
+      id: 'now-playing',
+      kind: Kind.playlist,
+      name: _player.source ?? '正在播放',
+      sub: '',
+      cover: _player.cover ?? track.cover ?? '',
+      tracks: _player.queue,
+    );
+    setState(() => _stack.add(_Layer(item, track)));
   }
 
   @override
@@ -308,7 +341,10 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
         child: Stack(
           fit: StackFit.expand,
           children: <Widget>[
-            ColoredBox(color: Tok.bg, child: _root(showMain, dark)),
+            ColoredBox(color: Tok.bg, child: _shell(showMain, dark)),
+            // One bar for the whole app, pinned to the bottom: level three
+            // shows the same capsule as the library instead of a transport
+            // row of its own.
             if (showMain && !_player.sheet)
               Align(
                 alignment: Alignment.bottomCenter,
@@ -317,6 +353,7 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
                   onOpenSheet: () => _setSheet(true),
                   onOpenLyrics: () => _setSheet(true, lyrics: true),
                   onOpenList: _openQueue,
+                  onOpenSong: _openNowPlaying,
                 ),
               ),
             if (_player.sheet)
@@ -356,57 +393,84 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
     systemNavigationBarContrastEnforced: false,
   );
 
-  Widget _root(bool showMain, bool dark) {
+  /// The three levels, all of them mounted: the ones below the top only stop
+  /// painting. Coming back to a list must not rebuild it — rebuilding it
+  /// re-runs its fetch and re-fades every cover, which is the "refresh" you saw
+  /// every time you came back from a song.
+  Widget _shell(bool showMain, bool dark) {
     if (!showMain) {
-      return LoginPage(
-        api: widget.api,
-        note: _loginNote,
-        onLogin: _onLogin,
-        onSkip: () {
-          setState(() {
-            _guest = true;
-            _shelf ??= Shelf.mock();
-          });
-        },
+      return KeyedSubtree(
+        key: const ValueKey<String>('login'),
+        child: LoginPage(
+          api: widget.api,
+          note: _loginNote,
+          onLogin: _onLogin,
+          onSkip: () {
+            setState(() {
+              _guest = true;
+              _shelf ??= Shelf.mock();
+            });
+          },
+        ),
       );
     }
     if (_shelf == null) {
-      if (!_syncing && _fail != null) {
-        return _Failed(message: _fail!, onRetry: _sync);
-      }
-      return _Loading(account: _account);
-    }
-    if (_stack.isEmpty) {
-      return HomePage(
-        tab: _tab,
-        onTab: (tab) {
-          SessionCache.setTab(tab);
-          setState(() => _tab = tab);
-        },
-        player: _player,
-        shelf: _shelf!,
-        account: _account,
-        dark: dark,
-        onToggleTheme: _toggleTheme,
-        themeMode: _themeMode,
-        onThemeMode: _setThemeMode,
-        onAppearance: () => setState(() {}),
-        onOpen: _open,
-        onSignOut: _signOut,
-        onSignIn: () => setState(() => _guest = false),
-        onPickFile: _pickFile,
-        onCloud: _openCloud,
-        onOpenSheet: () => _setSheet(true),
+      return KeyedSubtree(
+        key: const ValueKey<String>('sync'),
+        child: (!_syncing && _fail != null)
+            ? _Failed(message: _fail!, onRetry: _sync)
+            : _Loading(account: _account),
       );
     }
-    final layer = _stack.last;
+    final layers = _stack;
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        _Level(
+          key: const ValueKey<String>('home'),
+          active: layers.isEmpty,
+          enter: false,
+          child: HomePage(
+            tab: _tab,
+            onTab: (tab) {
+              SessionCache.setTab(tab);
+              setState(() => _tab = tab);
+            },
+            player: _player,
+            shelf: _shelf!,
+            account: _account,
+            dark: dark,
+            onToggleTheme: _toggleTheme,
+            themeMode: _themeMode,
+            onThemeMode: _setThemeMode,
+            onAppearance: () => setState(() {}),
+            onOpen: _open,
+            onSignOut: _signOut,
+            onSignIn: () => setState(() => _guest = false),
+            onPickFile: _pickFile,
+            onCloud: _openCloud,
+            onOpenSheet: () => _setSheet(true),
+          ),
+        ),
+        for (final layer in layers)
+          _Level(
+            key: layer.key,
+            active: identical(layer, layers.last),
+            child: _page(layer, dark),
+          ),
+      ],
+    );
+  }
+
+  Widget _page(_Layer layer, bool dark) {
     if (layer.track != null) {
-      return SongPage(
+      return ImmersiveSongPage(
         track: layer.track!,
         item: layer.item,
         player: _player,
         onBack: _back,
         onMenu: _openMenu,
+        onQueue: _openQueue,
       );
     }
     return CollectionPage(
@@ -417,6 +481,69 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
       onTrack: (track) => _openTrack(track, layer.item),
       onPlayAll: _playAll,
       onMenu: _openMenu,
+    );
+  }
+}
+
+class _Level extends StatefulWidget {
+  const _Level({
+    super.key,
+    required this.active,
+    required this.child,
+    this.enter = true,
+  });
+
+  /// Whether this level is the one on screen. Only that one paints and takes
+  /// touches; the others keep their state and their scroll position.
+  final bool active;
+
+  final Widget child;
+
+  /// A level that arrives on screen slides in. The library at startup does not.
+  final bool enter;
+
+  @override
+  State<_Level> createState() => _LevelState();
+}
+
+class _LevelState extends State<_Level> with SingleTickerProviderStateMixin {
+  late final AnimationController _animation = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 240),
+    value: 1,
+  );
+  late final Animation<Offset> _slide = Tween<Offset>(
+    begin: const Offset(0.06, 0),
+    end: Offset.zero,
+  ).animate(CurvedAnimation(parent: _animation, curve: Curves.easeOutCubic));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.enter && widget.active) _animation.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _animation.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = widget.active;
+    return Offstage(
+      offstage: !active,
+      child: TickerMode(
+        enabled: active,
+        child: IgnorePointer(
+          ignoring: !active,
+          child: FadeTransition(
+            opacity: _animation,
+            child: SlideTransition(position: _slide, child: widget.child),
+          ),
+        ),
+      ),
     );
   }
 }

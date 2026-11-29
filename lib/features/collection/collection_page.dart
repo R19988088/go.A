@@ -113,12 +113,20 @@ class _CollectionPageState extends State<CollectionPage> {
                     track: t,
                     playing: t.name == widget.player.track.name,
                     onTap: () {
-                      widget.player.playQueue(
-                        _tracks,
-                        i,
-                        widget.item.cover,
-                        widget.item.name,
-                      );
+                      // Tapping the song that is already up must not restart
+                      // it from zero: it just opens the page.
+                      final current = widget.player.track;
+                      final same = (t.id.isNotEmpty && current.id.isNotEmpty)
+                          ? t.id == current.id
+                          : t.name == current.name;
+                      if (!same) {
+                        widget.player.playQueue(
+                          _tracks,
+                          i,
+                          widget.item.cover,
+                          widget.item.name,
+                        );
+                      }
                       widget.onTrack(t);
                     },
                   );

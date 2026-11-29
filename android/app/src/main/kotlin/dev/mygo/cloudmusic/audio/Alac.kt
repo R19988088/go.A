@@ -59,6 +59,10 @@ class AlacPlayer(private val app: Context) {
     private var focus: AudioFocusRequest? = null
     private var wake: PowerManager.WakeLock? = null
 
+    /** Request headers for a url source; null for a file on this device. */
+    @Volatile
+    private var headers: Map<String, String>? = null
+
     val playing: Boolean get() = playingNow
 
     val positionMs: Int
@@ -73,9 +77,15 @@ class AlacPlayer(private val app: Context) {
 
     private var sampleRate = 44100
 
-    fun open(uri: Uri, startMs: Int = 0, autoplay: Boolean = true) {
+    fun open(
+        uri: Uri,
+        startMs: Int = 0,
+        autoplay: Boolean = true,
+        headers: Map<String, String>? = null,
+    ) {
         stop()
         running = true
+        this.headers = headers
         val mine = ++gen
         paused = !autoplay
         baseMs = startMs
@@ -112,6 +122,7 @@ class AlacPlayer(private val app: Context) {
         gen++
         running = false
         pendingSeek = -1
+        headers = null
         paused = true
         synchronized(lock) { lock.notifyAll() }
         thread?.let { t ->
@@ -136,20 +147,28 @@ class AlacPlayer(private val app: Context) {
 
     /** Plays from [startMs]; returns a new position when the caller asked to seek, or -1 at the end. */
     private fun runLoop(uri: Uri, startMs: Int, mine: Int) {
+        val sourceHeaders = headers
         var at = startMs
         while (gen == mine && running) {
-            val next = playFrom(uri, at, mine)
+            val next = playFrom(uri, at, mine, sourceHeaders)
             if (next < 0) return
             at = next
             baseMs = at
         }
     }
 
-    private fun playFrom(uri: Uri, startMs: Int, mine: Int): Int {
+    private fun playFrom(
+        uri: Uri,
+        startMs: Int,
+        mine: Int,
+        sourceHeaders: Map<String, String>?,
+    ): Int {
         fun alive() = gen == mine && running
         val ex = MediaExtractor()
         try {
-            ex.setDataSource(app, uri, null)
+            // A url source streams through the platform extractor: the samples are
+            // read as they arrive, so nothing is downloaded to disk up front.
+            ex.setDataSource(app, uri, sourceHeaders)
             var index = -1
             for (i in 0 until ex.trackCount) {
                 if (ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME) == MIME) index = i

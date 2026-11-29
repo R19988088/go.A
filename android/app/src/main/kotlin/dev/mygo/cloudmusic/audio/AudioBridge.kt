@@ -85,6 +85,19 @@ class AudioBridge(
                 result.success(null)
             }
 
+            "stream" -> {
+                val url = call.argument<String>("url")
+                if (url == null) {
+                    result.error("bad-args", "url missing", null)
+                    return
+                }
+                @Suppress("UNCHECKED_CAST")
+                val headers = call.argument<Map<String, String>>("headers") ?: emptyMap()
+                val autoplay = call.argument<Boolean>("autoplay") ?: true
+                audio.playStream(url, headers, autoplay)
+                result.success(null)
+            }
+
             "loadLocal" -> {
                 val uri = call.argument<String>("uri")
                 if (uri == null) {

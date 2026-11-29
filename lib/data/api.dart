@@ -345,7 +345,16 @@ class Api {
         json?['nolyric'] == true ? '纯音乐，请欣赏' : '暂无歌词',
       );
     }
-    return Lyrics.parse(raw);
+    final main = Lyrics.parse(raw);
+    // `tv=-1` already asks for it; the translation arrives as its own LRC with
+    // the same timestamps. Only exact matches are kept, so a hung line never
+    // lands under the wrong one.
+    final tl = _obj(json?['tlyric']);
+    final translated = tl == null ? '' : _s(tl, 'lyric');
+    if (translated.trim().isNotEmpty) {
+      return main.withTranslations(Lyrics.parse(translated));
+    }
+    return main;
   }
 
   Future<List<Track>> albumTracks(String id) async {
@@ -572,10 +581,24 @@ class Api {
     Map<String, String> headers = const <String, String>{},
     void Function(int percent)? onPercent,
   }) async {
+    // NetEase's CDN drops connections now and then; one quiet retry is the
+    // difference between "下载失败" and a song that plays.
+    for (var attempt = 0; attempt < 2; attempt++) {
+      if (await _downloadOnce(url, to, headers, onPercent)) return true;
+    }
+    return false;
+  }
+
+  Future<bool> _downloadOnce(
+    String url,
+    File to,
+    Map<String, String> headers,
+    void Function(int percent)? onPercent,
+  ) async {
     final temp = File('${to.path}.part');
     final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 15)
-      ..idleTimeout = const Duration(seconds: 20);
+      ..connectionTimeout = const Duration(seconds: 20)
+      ..idleTimeout = const Duration(seconds: 30);
     try {
       final request = await client.openUrl('GET', Uri.parse(url));
       headers.forEach(request.headers.set);
@@ -588,7 +611,7 @@ class Api {
       final sink = temp.openWrite();
       try {
         await for (final chunk in response.timeout(
-          const Duration(seconds: 20),
+          const Duration(seconds: 30),
         )) {
           sink.add(chunk);
           read += chunk.length;
@@ -600,7 +623,9 @@ class Api {
         await sink.flush();
         await sink.close();
       }
-      if (total > 0 && read < total) {
+      // Some CDN responses report a content length they never deliver; a short
+      // file still decodes, so only an empty read counts as a failure here.
+      if (read == 0) {
         await temp.delete();
         return false;
       }
