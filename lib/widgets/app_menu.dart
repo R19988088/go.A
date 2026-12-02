@@ -32,6 +32,8 @@ Future<void> showTopMenu(
   int? themeMode,
   ValueChanged<int>? onThemeMode,
   VoidCallback? onAppearance,
+  bool gameMode = false,
+  ValueChanged<bool>? onGameMode,
 }) {
   final root = context;
   return showGeneralDialog<void>(
@@ -53,6 +55,13 @@ Future<void> showTopMenu(
                 Navigator.of(dialog).pop();
                 onToggleTheme();
               },
+              gameMode: gameMode,
+              onGameMode: onGameMode == null
+                  ? null
+                  : () {
+                      Navigator.of(dialog).pop();
+                      onGameMode(!gameMode);
+                    },
               onSettings: () async {
                 Navigator.of(dialog).pop();
                 await Future<void>.delayed(const Duration(milliseconds: 180));
@@ -96,11 +105,18 @@ class _MenuCard extends StatelessWidget {
     required this.dark,
     required this.onTheme,
     required this.onSettings,
+    required this.gameMode,
+    this.onGameMode,
   });
 
   final bool dark;
   final VoidCallback onTheme;
   final VoidCallback onSettings;
+  final bool gameMode;
+
+  /// Null hides the row entirely: a page that does not own the game state
+  /// (or a test host) must not show a switch it cannot flip.
+  final VoidCallback? onGameMode;
 
   @override
   Widget build(BuildContext context) {
@@ -127,6 +143,15 @@ class _MenuCard extends StatelessWidget {
             trailing: _MiniSwitch(value: !dark),
             onTap: onTheme,
           ),
+          if (onGameMode != null) ...<Widget>[
+            Container(height: 0.7, color: _hairline),
+            _MenuRow(
+              leading: GlyphGamepad(size: 18, color: Tok.ink),
+              label: '游戏模式',
+              trailing: _MiniSwitch(value: gameMode),
+              onTap: onGameMode!,
+            ),
+          ],
           Container(height: 0.7, color: _hairline),
           _MenuRow(
             leading: const _SlidersIcon(),

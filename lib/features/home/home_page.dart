@@ -38,6 +38,8 @@ class HomePage extends StatefulWidget {
     required this.onPickFile,
     required this.onCloud,
     required this.onOpenSheet,
+    this.gameMode = false,
+    this.onGameMode,
   });
 
   final Tab tab;
@@ -56,6 +58,8 @@ class HomePage extends StatefulWidget {
   final VoidCallback onPickFile;
   final VoidCallback onCloud;
   final VoidCallback onOpenSheet;
+  final bool gameMode;
+  final ValueChanged<bool>? onGameMode;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -176,6 +180,8 @@ class _HomePageState extends State<HomePage> {
                           themeMode: widget.themeMode,
                           onThemeMode: widget.onThemeMode,
                           onAppearance: widget.onAppearance,
+                          gameMode: widget.gameMode,
+                          onGameMode: widget.onGameMode,
                         ),
                         child: GlyphMore(color: Tok.ink),
                       ),

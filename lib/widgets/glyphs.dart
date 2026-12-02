@@ -548,3 +548,63 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter old) =>
       old.progress != progress || old.stroke != stroke;
 }
+
+/// A gamepad for the game-mode button: a wide body with a d-pad on the left
+/// and two round buttons on the right, drawn with rounded strokes so it reads
+/// at 20 dp without an icon font.
+class GlyphGamepad extends StatelessWidget {
+  const GlyphGamepad({super.key, this.size = 20, this.color});
+
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) =>
+      _Glyph(size: size, color: color ?? Tok.ink, painter: _GamepadPainter.new);
+}
+
+class _GamepadPainter extends CustomPainter {
+  const _GamepadPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final stroke = Paint()
+      ..color = color
+      ..strokeWidth = w * 0.06
+      ..strokeJoin = StrokeJoin.round;
+    final body = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(w * 0.03, w * 0.22, w * 0.94, w * 0.56),
+          Radius.circular(w * 0.28),
+        ),
+      );
+    canvas.drawPath(body, stroke..style = PaintingStyle.stroke);
+
+    // D-pad: one vertical and one horizontal bar, not four arrow heads.
+    final cross = Paint()
+      ..color = color
+      ..strokeWidth = w * 0.075
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(
+      Offset(w * 0.28, w * 0.35),
+      Offset(w * 0.28, w * 0.65),
+      cross,
+    );
+    canvas.drawLine(
+      Offset(w * 0.13, w * 0.50),
+      Offset(w * 0.43, w * 0.50),
+      cross,
+    );
+
+    final dot = Paint()..color = color;
+    canvas.drawCircle(Offset(w * 0.66, w * 0.42), w * 0.055, dot);
+    canvas.drawCircle(Offset(w * 0.80, w * 0.58), w * 0.055, dot);
+  }
+
+  @override
+  bool shouldRepaint(_GamepadPainter old) => old.color != color;
+}

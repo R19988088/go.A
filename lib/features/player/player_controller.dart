@@ -40,7 +40,7 @@ class PlayerController extends ChangeNotifier {
     duration.value = restore?.durationMs ?? secondsOf(track) * 1000;
     audio.bind(
       onProgress: _onProgress,
-      onEnd: () => skip(1),
+      onEnd: _onEnd,
       onError: _onError,
       onPlaying: _onPlaying,
       onSystemCommand: _onSystemCommand,
@@ -57,6 +57,10 @@ class PlayerController extends ChangeNotifier {
   String? cover;
   bool sheet = false;
 
+  /// The game owns the song while its chart runs: reaching the end must stop
+  /// there instead of advancing the queue out from under the lanes.
+  bool holdAtEnd = false;
+
   /// True when the opened full player is showing timed lyrics instead of the
   /// artwork page. The bar's cover opens straight into this mode.
   bool sheetLyrics = false;
@@ -67,6 +71,16 @@ class PlayerController extends ChangeNotifier {
   Quality quality = SettingsStore.quality;
   bool local = false;
   String? localPath;
+
+  /// The url the native player is reading, kept public so the game's audio
+  /// reader can analyse the same file without asking the API again.
+  String? get streamUrl => _streamUrl;
+
+  /// The headers every NetEase stream requires.
+  Map<String, String> get streamHeaders => _streamHeaders;
+
+  /// A file on this device, when the queue is not what is playing.
+  String? get localFile => local ? localPath : null;
 
   /// Position in milliseconds, updated at 60 Hz while playing by interpolating
   /// between the native progress reports. Only progress widgets listen to it,
@@ -164,6 +178,17 @@ class PlayerController extends ChangeNotifier {
     _baseAt = DateTime.now().millisecondsSinceEpoch;
     _setDuration(total);
     if (position.value != at) position.value = at;
+  }
+
+  void _onEnd() {
+    if (holdAtEnd) {
+      now = false;
+      _stopTicker();
+      _scheduleSave();
+      notifyListeners();
+      return;
+    }
+    skip(1);
   }
 
   void _onPlaying(bool playing) {
@@ -376,11 +401,7 @@ class PlayerController extends ChangeNotifier {
   void toggle() {
     if (track.id.isEmpty) return;
     if (now) {
-      audio.pause();
-      now = false;
-      _stopTicker();
-      _scheduleSave();
-      notifyListeners();
+      pause();
     } else if (_prepared) {
       // Resume is confirmed by the engine too: if focus is gone the stream will
       // not start, and the button must say so instead of showing "playing".
@@ -391,6 +412,23 @@ class PlayerController extends ChangeNotifier {
     } else {
       load(cover, autoplay: true);
     }
+  }
+
+  /// Stops the sound without unloading it. Separate from [toggle] because the
+  /// game pauses on its own when the app leaves the foreground.
+  void pause() {
+    if (!now) return;
+    audio.pause();
+    now = false;
+    _stopTicker();
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  /// One-off line for the pages that show [notice], without touching the queue.
+  void say(String text) {
+    notice = text;
+    notifyListeners();
   }
 
   void skip(int step) {

@@ -26,6 +26,8 @@ class SettingsStore {
   static const String _kDark = 'mygo.dark';
   static const String _kForYou = 'mygo.forYou';
   static const String _kTheme = 'mygo.theme';
+  static const String _kGame = 'mygo.game';
+  static const String _kGameLevel = 'mygo.game.level';
 
   static Quality quality = Quality.exhigh;
 
@@ -34,12 +36,21 @@ class SettingsStore {
   static bool dark = false;
   static bool forYou = false;
 
+  /// Game mode only decides whether the capsule wears its gamepad button; it
+  /// never changes how the library behaves.
+  static bool game = false;
+
+  /// The chart tier the game last played, as [GameLevel]'s index.
+  static int gameLevel = 0;
+
   static Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     dark = prefs.getBool(_kDark) ?? false;
     themeMode = prefs.getInt(_kTheme) ?? (dark ? 1 : 0);
     dark = themeMode == 1;
     forYou = prefs.getBool(_kForYou) ?? false;
+    game = prefs.getBool(_kGame) ?? false;
+    gameLevel = prefs.getInt(_kGameLevel) ?? 0;
     final level = prefs.getString(_kQuality);
     if (level != null) {
       quality = _byLevel(level);
@@ -78,6 +89,18 @@ class SettingsStore {
     forYou = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kForYou, value);
+  }
+
+  static Future<void> saveGame(bool value) async {
+    game = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kGame, value);
+  }
+
+  static Future<void> saveGameLevel(int value) async {
+    gameLevel = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_kGameLevel, value);
   }
 
   static Quality _byLevel(String level) => Quality.values.firstWhere(

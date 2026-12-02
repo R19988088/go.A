@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import dev.mygo.cloudmusic.audio.AudioBridge
+import dev.mygo.cloudmusic.audio.GameSounds
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -25,6 +26,9 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var platform: MethodChannel? = null
     private var audioBridge: AudioBridge? = null
+
+    /** The game's key sound, built on first use so a normal session never pays. */
+    private var gameSounds: GameSounds? = null
 
     /** An audio uri handed over before Dart was listening; Dart pulls this once. */
     private var pendingOpen: String? = null
@@ -115,6 +119,44 @@ class MainActivity : FlutterActivity() {
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     }.isSuccess
                     if (ok) result.success(null) else result.error("no-browser", "no activity for the link", null)
+                }
+
+                "prepareTapSound" -> {
+                    if (gameSounds == null) gameSounds = GameSounds(this)
+                    result.success(null)
+                }
+
+                "tapSound" -> {
+                    if (gameSounds == null) gameSounds = GameSounds(this)
+                    gameSounds?.play()
+                    result.success(null)
+                }
+
+                "analyzeOnsets" -> {
+                    // The game asks for the song's attacks once per track and
+                    // keeps them on disk, so a decode here happens rarely and
+                    // never on the frame thread.
+                    val source = call.argument<String>("source")
+                    if (source.isNullOrEmpty()) {
+                        result.error("bad-args", "source missing", null)
+                        return@setMethodCallHandler
+                    }
+                    val headers = call.argument<Map<String, String>>("headers") ?: emptyMap()
+                    val maxMs = call.argument<Number>("maxMs")?.toInt() ?: 240_000
+                    Thread {
+                        val read = try {
+                            dev.mygo.cloudmusic.audio.Onsets.analyze(
+                                applicationContext,
+                                source,
+                                headers,
+                                maxMs,
+                            )
+                        } catch (e: Throwable) {
+                            android.util.Log.w("MyGoOnsets", "analyze threw: $e")
+                            emptyMap<String, Any>()
+                        }
+                        runOnUiThread { result.success(read) }
+                    }.start()
                 }
 
                 "legacySession" -> result.success(legacySession())

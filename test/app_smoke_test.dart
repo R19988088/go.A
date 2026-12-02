@@ -120,7 +120,9 @@ void main() {
     await tester.tap(find.text('第一首').first);
     await tester.pump();
     expect(find.byType(GlyphBack), findsOneWidget);
-    expect(find.text('第一首'), findsNWidgets(3));
+    // The song page, plus the capsule still naming what is playing; the list
+    // underneath is offstage and does not build its rows.
+    expect(find.text('第一首'), findsNWidgets(2));
 
     await tester.tap(find.byType(GlyphBack));
     await tester.pump();
@@ -153,7 +155,7 @@ void main() {
 
     final capsule = find.byType(Capsule);
     final rect = tester.getRect(capsule);
-    await tester.longPressAt(Offset(rect.left + 43, rect.center.dy));
+    await tester.longPressAt(Offset(rect.left + 31, rect.center.dy));
     await tester.pump();
     expect(find.byType(PlayerSheet), findsOneWidget);
 
@@ -174,23 +176,24 @@ void main() {
     expect(player.sheet, isFalse);
   });
 
-  testWidgets('tapping cover opens lyrics, title opens the queue as a collection', (
+  testWidgets('tapping cover opens what is playing, title opens the queue', (
     tester,
   ) async {
     final (_, player) = await build(tester);
     expect(player.queue.length, 2);
 
     final rect = tester.getRect(find.byType(Capsule));
-    await tester.tapAt(Offset(rect.left + 43, rect.center.dy));
+    await tester.tapAt(Offset(rect.left + 31, rect.center.dy));
     await tester.pump();
     await tester.pump();
-    expect(find.byType(LyricsSheet), findsOneWidget);
+    // The cover is the shortcut into level three, not the full player sheet.
+    expect(player.sheet, isFalse);
+    expect(find.byType(LyricsSheet), findsNothing);
     expect(find.byType(PlayerSheet), findsNothing);
-    expect(player.sheetLyrics, isTrue);
-    expect(find.text('示例数据没有歌词'), findsOneWidget);
+    expect(find.text('第一首'), findsNWidgets(2));
 
     await _systemBack(tester);
-    expect(find.byType(LyricsSheet), findsNothing);
+    expect(find.text('第一首'), findsOneWidget);
     expect(player.sheet, isFalse);
 
     await tester.tapAt(Offset(rect.center.dx, rect.center.dy));

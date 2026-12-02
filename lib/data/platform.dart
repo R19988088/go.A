@@ -90,4 +90,16 @@ class PlatformBridge {
       // No browser installed: the login link is optional.
     }
   }
+
+  /// The game's key sound: one short tick per connected note, played on the
+  /// platform's own SoundPool so a 120 Hz run is not waiting on Dart audio.
+  static void tapSound() {
+    _channel.invokeMethod<void>('tapSound').then((_) {}, onError: (_) {});
+  }
+
+  /// Loads the tick while the chart is still being built, so the first note
+  /// already has a sound and no frame pays for the file.
+  static void prepareTapSound() {
+    _channel.invokeMethod<void>('prepareTapSound').then((_) {}, onError: (_) {});
+  }
 }

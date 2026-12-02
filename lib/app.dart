@@ -4,6 +4,8 @@
 /// pages stay pure.
 library;
 
+import 'dart:ui' as ui;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -11,6 +13,7 @@ import 'data/api.dart';
 import 'data/appearance.dart';
 import 'data/cache.dart';
 import 'data/models.dart';
+import 'data/onsets.dart';
 import 'data/platform.dart';
 import 'data/player_session.dart';
 import 'data/session.dart';
@@ -23,9 +26,11 @@ import 'features/login/login_page.dart';
 import 'features/player/player_controller.dart';
 import 'features/player/player_sheet.dart';
 import 'features/song/immersive_song_page.dart';
+import 'game/game_page.dart';
 import 'theme/tokens.dart';
 import 'widgets/app_menu.dart';
 import 'widgets/capsule.dart';
+import 'widgets/game_orb.dart';
 
 class MyGoApp extends StatefulWidget {
   const MyGoApp({
@@ -35,6 +40,7 @@ class MyGoApp extends StatefulWidget {
     required this.account,
     required this.shelf,
     this.pendingPath,
+    this.onsets = const NativeOnsetReader(),
   });
 
   final Api api;
@@ -42,6 +48,10 @@ class MyGoApp extends StatefulWidget {
   final Account? account;
   final Shelf? shelf;
   final String? pendingPath;
+
+  /// Where the game's chart comes from; tests replace the decoder with a fixed
+  /// list so no platform channel is touched.
+  final OnsetReader onsets;
 
   @override
   State<MyGoApp> createState() => _MyGoAppState();
@@ -68,6 +78,11 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
   bool _syncing = false;
   String? _fail;
   String? _loginNote;
+
+  /// Game mode is only the capsule's gamepad button; the game itself opens on
+  /// top of everything and leaves the app exactly as it was.
+  bool _gameMode = SettingsStore.game;
+  bool _game = false;
 
   PlayerController get _player => widget.player;
 
@@ -223,10 +238,40 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
       themeMode: _themeMode,
       onThemeMode: _setThemeMode,
       onAppearance: () => setState(() {}),
+      gameMode: _gameMode,
+      onGameMode: _setGameMode,
     );
   }
 
+  void _setGameMode(bool value) {
+    setState(() => _gameMode = value);
+    SettingsStore.saveGame(value);
+  }
+
+  /// Opens the chart from the top. A song with no source at all (the sample
+  /// library before login) has no clock to run a chart against, so it is kept
+  /// out instead of dropping the player into a frozen screen.
+  void _openGame() {
+    if (_game) return;
+    final playable = _player.localPath != null || _player.track.id.isNotEmpty;
+    if (!playable) {
+      _player.say('游戏需要能播放的音源，登录或播放本地文件后再玩');
+      return;
+    }
+    _setSheet(false);
+    setState(() => _game = true);
+  }
+
+  void _closeGame() {
+    if (!_game) return;
+    setState(() => _game = false);
+  }
+
   void _back() {
+    if (_game) {
+      _closeGame();
+      return;
+    }
     if (_player.sheet) {
       _setSheet(false);
       return;
@@ -330,9 +375,9 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
     final dark = _darkNow();
     if (Tok.dark != dark) Tok.apply(dark);
     final showMain = _account != null || _guest;
-    final intercept = _player.sheet || _stack.isNotEmpty;
+    final intercept = _player.sheet || _stack.isNotEmpty || _game;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: (_player.sheet || dark) ? _lightIcons : _darkIcons,
+      value: (_player.sheet || _game || dark) ? _lightIcons : _darkIcons,
       child: PopScope(
         canPop: !intercept,
         onPopInvokedWithResult: (didPop, result) {
@@ -344,18 +389,8 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
             ColoredBox(color: Tok.bg, child: _shell(showMain, dark)),
             // One bar for the whole app, pinned to the bottom: level three
             // shows the same capsule as the library instead of a transport
-            // row of its own.
-            if (showMain && !_player.sheet)
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: Capsule(
-                  player: _player,
-                  onOpenSheet: () => _setSheet(true),
-                  onOpenLyrics: () => _setSheet(true, lyrics: true),
-                  onOpenList: _openQueue,
-                  onOpenSong: _openNowPlaying,
-                ),
-              ),
+            // row of its own. In game mode the bar makes room for its button.
+            if (showMain && !_player.sheet && !_game) _bottomBar(),
             if (_player.sheet)
               Positioned.fill(
                 child: _player.sheetLyrics
@@ -368,8 +403,72 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
                         onClose: () => _setSheet(false),
                       ),
               ),
+            if (_game)
+              Positioned.fill(
+                child: GamePage(
+                  player: _player,
+                  track: _player.track,
+                  api: widget.api,
+                  onsets: widget.onsets,
+                  onClose: _closeGame,
+                ),
+              ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// The capsule plus, in game mode, its gamepad button: the bar shrinks by
+  /// exactly the button's width and gap so nothing else on screen moves.
+  Widget _bottomBar() {
+    const height = 66.0;
+    const orb = 48.0;
+    const gap = 10.0;
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    final screen = MediaQuery.sizeOf(context);
+    final extra = _gameMode ? orb + gap : 0.0;
+    final barLeft = 12.0;
+    final barWidth = screen.width - 24 - extra;
+    final top = screen.height - bottom - 14 - height;
+    final bar = ui.Rect.fromLTWH(barLeft, top, barWidth, height);
+    final orbRect = ui.Rect.fromLTWH(
+      bar.left + bar.width + gap,
+      top + (height - orb) / 2,
+      orb,
+      orb,
+    );
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: bottom + 14,
+      height: height,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          Positioned(
+            left: barLeft,
+            top: 0,
+            width: barWidth,
+            height: height,
+            child: Capsule(
+              rect: bar,
+              player: _player,
+              onOpenSheet: () => _setSheet(true),
+              onOpenLyrics: () => _setSheet(true, lyrics: true),
+              onOpenList: _openQueue,
+              onOpenSong: _openNowPlaying,
+            ),
+          ),
+          if (_gameMode)
+            Positioned(
+              left: orbRect.left,
+              top: orbRect.top - top,
+              width: orb,
+              height: orb,
+              child: GameOrb(rect: orbRect, onTap: _openGame),
+            ),
+        ],
       ),
     );
   }
@@ -450,6 +549,8 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
             onPickFile: _pickFile,
             onCloud: _openCloud,
             onOpenSheet: () => _setSheet(true),
+            gameMode: _gameMode,
+            onGameMode: _setGameMode,
           ),
         ),
         for (final layer in layers)

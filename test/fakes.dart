@@ -74,6 +74,16 @@ class FakeAudioOutput implements AudioOutput {
   }
 
   @override
+  Future<void> playStream(
+    String url, {
+    required Map<String, String> headers,
+    required bool autoplay,
+  }) async {
+    calls.add('stream');
+    lastUrl = url;
+  }
+
+  @override
   Future<void> play() async => calls.add('play');
 
   @override
