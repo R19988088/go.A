@@ -68,6 +68,11 @@ class PlayerController extends ChangeNotifier {
   String? notice;
   List<Track> queue = const <Track>[];
   int index = -1;
+
+  /// Called when a forward skip would wrap the queue back to its first song.
+  /// The personal FM page uses it to fetch the next song instead, so the
+  /// radio ends only when the listener stops it.
+  VoidCallback? onQueueEnd;
   Quality quality = SettingsStore.quality;
   bool local = false;
   String? localPath;
@@ -278,7 +283,10 @@ class PlayerController extends ChangeNotifier {
       // Before giving up on the stream, hand the same url to the platform
       // player: it reads the codec configuration from the container itself,
       // which is exactly what Xiaomi's alac decoder insists on.
-      if (!local && track.id.isNotEmpty && _streamUrl != null && !_platformTried) {
+      if (!local &&
+          track.id.isNotEmpty &&
+          _streamUrl != null &&
+          !_platformTried) {
         _platformTried = true;
         _playOnPlatformStream();
         return;
@@ -398,6 +406,14 @@ class PlayerController extends ChangeNotifier {
     load(c, autoplay: true);
   }
 
+  /// Adds one song to the end of the queue and plays it. The personal FM
+  /// grows its queue this way, so prev still walks the songs already heard.
+  void appendAndPlay(Track t) {
+    queue = <Track>[...queue, t];
+    index = queue.length - 1;
+    load(t.cover, autoplay: true);
+  }
+
   void toggle() {
     if (track.id.isEmpty) return;
     if (now) {
@@ -433,6 +449,10 @@ class PlayerController extends ChangeNotifier {
 
   void skip(int step) {
     if (queue.isEmpty) return;
+    if (step > 0 && index >= queue.length - 1 && onQueueEnd != null) {
+      onQueueEnd!();
+      return;
+    }
     index = ((index + step) % queue.length + queue.length) % queue.length;
     load(null, autoplay: true);
   }
@@ -564,16 +584,16 @@ class PlayerController extends ChangeNotifier {
     _streamUrl = null;
     // A file a previous play already downloaded starts at once and needs no
     // network: that is the fast route once a track has gone through our decoder.
-    if (!local && _ownDecoderForId == t.id && await _playOwnedFile(t, autoplay)) {
+    if (!local &&
+        _ownDecoderForId == t.id &&
+        await _playOwnedFile(t, autoplay)) {
       if (mine != _token) return;
       notifyListeners();
       return;
     }
     // The cloud drive always wants the original file at full quality; everything
     // else walks the quality ladder from wherever the last attempt stopped.
-    final runs = t.cloud
-        ? <(String, String)>[('lossless', 'flac')]
-        : _ladder();
+    final runs = t.cloud ? <(String, String)>[('lossless', 'flac')] : _ladder();
     final (level, type) = runs[_rung.clamp(0, runs.length - 1)];
     final sound = await _songUrl(t.id, level, type);
     if (mine != _token) return;

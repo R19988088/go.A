@@ -44,6 +44,7 @@ class Capsule extends StatelessWidget {
       rect: rect,
       radius: radius,
       child: _CapsuleContent(
+        height: rect.height,
         player: player,
         onOpenSheet: onOpenSheet,
         onOpenLyrics: onOpenLyrics,
@@ -56,12 +57,17 @@ class Capsule extends StatelessWidget {
 
 class _CapsuleContent extends StatelessWidget {
   const _CapsuleContent({
+    required this.height,
     required this.player,
     required this.onOpenSheet,
     required this.onOpenLyrics,
     required this.onOpenList,
     required this.onOpenSong,
   });
+
+  /// The face's height, so the end inset can be the same distance the round
+  /// play button already has above and below it.
+  final double height;
 
   final PlayerController player;
   final VoidCallback onOpenSheet;
@@ -79,7 +85,13 @@ class _CapsuleContent extends StatelessWidget {
             ? '${player.index + 1} / $total'
             : '';
         return Padding(
-          padding: const EdgeInsetsDirectional.only(start: 8, end: 7),
+          // Right inset = the air the 42 dp play button already has above and
+          // below it, so the circle sits the same distance from the rim on all
+          // three sides instead of hugging the end.
+          padding: EdgeInsetsDirectional.only(
+            start: 8,
+            end: (height - 42) / 2,
+          ),
           child: Stack(
             alignment: Alignment.center,
             children: <Widget>[

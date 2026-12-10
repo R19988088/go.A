@@ -300,6 +300,129 @@ class Api {
     return out;
   }
 
+  // ------------------------------------------------------------ discovery ---
+
+  /// The playlists the home page recommends to everyone.
+  Future<List<Item>> featuredPlaylists({int limit = 30}) async {
+    final json = _decode(await _get('/api/personalized/playlist?limit=$limit'));
+    return _playlistItems(_arr(json?['result']));
+  }
+
+  /// The playlists picked for the signed-in listener. The endpoint answers
+  /// 301 when nobody is signed in; that is an empty shelf, not an error.
+  Future<List<Item>> recommendedPlaylists() async {
+    final json = _decode(await _get('/api/v1/discovery/recommend/resource'));
+    if (json == null || _i(json['code']) != 200) return const <Item>[];
+    return _playlistItems(_arr(json['recommend']));
+  }
+
+  /// The day's songs. They are picked for the listener once signed in, and
+  /// for everyone before that.
+  Future<List<Track>> dailySongs() async {
+    final json = _decode(await _get('/api/v3/discovery/recommend/songs'));
+    final data = _obj(json?['data']);
+    return _tracks(_arr(data?['dailySongs']));
+  }
+
+  /// Every chart, each with its top three songs in [Item.preview].
+  Future<List<Item>> charts() async {
+    final json = _decode(await _get('/api/toplist/detail'));
+    final arr = _arr(json?['list']);
+    if (arr == null) return const <Item>[];
+    final out = <Item>[];
+    for (final raw in arr) {
+      final p = _obj(raw);
+      if (p == null) continue;
+      final id = _long(p['id']);
+      if (id <= 0) continue;
+      final playCount = _long(p['playCount']);
+      final cover = _https(
+        _s(p, 'coverImgUrl').isNotEmpty
+            ? _s(p, 'coverImgUrl')
+            : _s(p, 'picUrl'),
+      );
+      final preview = <Track>[];
+      for (final line in _arr(p['tracks']) ?? const <dynamic>[]) {
+        final o = _obj(line);
+        final first = _s(o, 'first');
+        if (first.isEmpty) continue;
+        preview.add(Track(name: first, artist: _s(o, 'second')));
+        if (preview.length == 3) break;
+      }
+      out.add(
+        Item(
+          id: '$id',
+          kind: Kind.playlist,
+          name: _s(p, 'name'),
+          sub: _s(p, 'updateFrequency'),
+          cover: cover,
+          plays: playCount > 0 ? formatPlays(playCount) : null,
+          preview: preview,
+          kindLabel: '榜单',
+        ),
+      );
+    }
+    return out;
+  }
+
+  /// One song from the personal FM. The radio answers a single song per call,
+  /// which is what makes it endless: the page asks again as the last one ends.
+  Future<Track?> personalFm() async {
+    for (final path in const <String>['/api/radio/get', '/api/v1/radio/get']) {
+      try {
+        final json = _decode(await _get(path));
+        final arr = _arr(json?['data']);
+        if (arr == null || arr.isEmpty) continue;
+        final tracks = _tracks(<dynamic>[arr.first]);
+        if (tracks.isNotEmpty && tracks.first.id.isNotEmpty) {
+          return tracks.first;
+        }
+      } catch (_) {
+        // Try the older path; the two answer the same radio.
+      }
+    }
+    return null;
+  }
+
+  List<Item> _playlistItems(List<dynamic>? arr) {
+    if (arr == null) return const <Item>[];
+    final out = <Item>[];
+    for (final raw in arr) {
+      final p = _obj(raw);
+      if (p == null) continue;
+      final id = _long(p['id']);
+      if (id <= 0) continue;
+      final name = _s(p, 'name');
+      if (name.isEmpty) continue;
+      final playCount = _long(p['playCount'] ?? p['playcount']);
+      final trackCount = _i(p['trackCount']);
+      final cover = _https(
+        _s(p, 'coverImgUrl').isNotEmpty
+            ? _s(p, 'coverImgUrl')
+            : _s(p, 'picUrl'),
+      );
+      final update = _s(p, 'updateFrequency');
+      final sub = update.isNotEmpty
+          ? update
+          : trackCount > 0
+          ? '$trackCount 首 · ${formatPlays(playCount)}'
+          : playCount > 0
+          ? '${formatPlays(playCount)} 次播放'
+          : '精选歌单';
+      out.add(
+        Item(
+          id: '$id',
+          kind: Kind.playlist,
+          name: name,
+          sub: sub,
+          cover: cover,
+          plays: playCount > 0 ? formatPlays(playCount) : null,
+        ),
+      );
+    }
+    return out;
+  }
+
   // --------------------------------------------------------------- player ---
 
   /// The playable stream for one song, at the best quality the account allows.
@@ -341,9 +464,7 @@ class Api {
     final lyric = _obj(json?['lrc']) ?? _obj(json?['lyric']);
     final raw = lyric == null ? '' : _s(lyric, 'lyric');
     if (raw.trim().isEmpty) {
-      return Lyrics.empty(
-        json?['nolyric'] == true ? '纯音乐，请欣赏' : '暂无歌词',
-      );
+      return Lyrics.empty(json?['nolyric'] == true ? '纯音乐，请欣赏' : '暂无歌词');
     }
     final main = Lyrics.parse(raw);
     // `tv=-1` already asks for it; the translation arrives as its own LRC with

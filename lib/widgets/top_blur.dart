@@ -11,10 +11,24 @@ import 'package:flutter/widgets.dart';
 import 'glass.dart';
 
 class TopBlur extends StatefulWidget {
-  const TopBlur({super.key, required this.height, required this.dark});
+  const TopBlur({
+    super.key,
+    required this.height,
+    required this.dark,
+    this.haze = true,
+    this.blur = true,
+  });
 
   final double height;
   final bool dark;
+
+  /// The white (or black) wash itself.
+  final bool haze;
+
+  /// The frosted pass on the strip. It is the one thing here that is not just
+  /// paint: with it off the status bar sits on the covers untouched and the top
+  /// bar reads them through its own lens only.
+  final bool blur;
 
   @override
   State<TopBlur> createState() => _TopBlurState();
@@ -68,9 +82,10 @@ class _TopBlurState extends State<TopBlur> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.blur && !widget.haze) return const SizedBox.shrink();
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    _ensure(dpr);
-    final filter = _filter;
+    if (widget.blur) _ensure(dpr);
+    final filter = widget.blur ? _filter : null;
     return IgnorePointer(
       child: SizedBox(
         height: widget.height,
@@ -85,28 +100,29 @@ class _TopBlurState extends State<TopBlur> {
                   child: const ColoredBox(color: Color(0x00000000)),
                 ),
               ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: widget.dark
-                      ? const <Color>[
-                          Color(0xCC0D0D0F), // 0.80
-                          Color(0x990D0D0F), // 0.60
-                          Color(0x330D0D0F), // 0.20
-                          Color(0x000D0D0F), // 0
-                        ]
-                      : const <Color>[
-                          Color(0xB3FFFFFF), // 0.70
-                          Color(0x6BFFFFFF), // 0.42
-                          Color(0x24FFFFFF), // 0.14
-                          Color(0x00FFFFFF), // 0
-                        ],
-                  stops: const <double>[0, 0.50, 0.78, 1],
+            if (widget.haze)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: widget.dark
+                        ? const <Color>[
+                            Color(0xCC0D0D0F), // 0.80
+                            Color(0x990D0D0F), // 0.60
+                            Color(0x330D0D0F), // 0.20
+                            Color(0x000D0D0F), // 0
+                          ]
+                        : const <Color>[
+                            Color(0xB3FFFFFF), // 0.70
+                            Color(0x6BFFFFFF), // 0.42
+                            Color(0x24FFFFFF), // 0.14
+                            Color(0x00FFFFFF), // 0
+                          ],
+                    stops: const <double>[0, 0.50, 0.78, 1],
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),

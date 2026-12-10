@@ -1,18 +1,24 @@
-/// Level one: the library. Four tabs (歌单 / 专辑 / 播客 / 收藏), a centred tab
-/// strip in the glass bar, horizontal drag to change tabs, and the page sliding
-/// underneath the progressive blur instead of being hidden by a white plate.
+/// Level one: the four library tabs, or one of the pages beside them. The top
+/// is a single large capsule — the tabs of the library, or the name of the
+/// page, with search at its right edge; the three dots beside it hold the
+/// menu that switches between them. Content slides under the capsule, which
+/// blurs it as it goes.
 library;
 
 import 'package:flutter/widgets.dart';
 
+import '../../data/api.dart';
+import '../../data/appearance.dart';
 import '../../data/models.dart';
 import '../../data/session.dart';
-import '../../data/settings.dart';
 import '../../data/shelf.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/app_menu.dart';
+import '../../widgets/glass_lens.dart';
 import '../../widgets/glyphs.dart';
 import '../../widgets/top_blur.dart';
+import '../charts/charts_page.dart';
+import '../fm/fm_page.dart';
 import '../library/favorite_list.dart';
 import '../library/item_grid.dart';
 import '../library/podcast_list.dart';
@@ -22,6 +28,9 @@ import 'for_you_page.dart';
 class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
+    required this.api,
+    required this.mode,
+    required this.onMode,
     required this.tab,
     required this.onTab,
     required this.player,
@@ -42,6 +51,9 @@ class HomePage extends StatefulWidget {
     this.onGameMode,
   });
 
+  final Api api;
+  final HomeMode mode;
+  final ValueChanged<HomeMode> onMode;
   final Tab tab;
   final ValueChanged<Tab> onTab;
   final PlayerController player;
@@ -67,22 +79,51 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   double _drag = 0;
-  bool _forYou = SettingsStore.forYou;
 
-  void _pickMode(bool value) {
-    if (_forYou == value) return;
-    setState(() => _forYou = value);
-    SettingsStore.saveForYou(value);
+  void _openMenu() {
+    showTopMenu(
+      context,
+      account: widget.account,
+      dark: widget.dark,
+      onToggleTheme: widget.onToggleTheme,
+      onSignOut: widget.onSignOut,
+      themeMode: widget.themeMode,
+      onThemeMode: widget.onThemeMode,
+      onAppearance: widget.onAppearance,
+      gameMode: widget.gameMode,
+      onGameMode: widget.onGameMode,
+      mode: widget.mode,
+      onMode: widget.onMode,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
-    final headTop = top + 96;
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    final limit = 56 / dpr;
-    final contentTop = _forYou ? top + 56.0 : headTop;
-    final blurHeight = _forYou ? top + 56.0 : headTop + 36;
+    final screen = MediaQuery.sizeOf(context);
+    final contentTop = top + 58;
+    final blurHeight = top + 76;
+
+    // The capsule is the player bar's material at a smaller size: both are the
+    // same [GlassLens], so it needs the same screen-space rectangle the bar
+    // gets in app.dart. The menu button beside it is the round version, the
+    // way game mode adds its own glass button next to the bar.
+    const barLeft = 12.0;
+    const barGap = 4.0;
+    const dots = 46.0;
+    const barHeight = 46.0;
+    final bar = Rect.fromLTWH(
+      barLeft,
+      top + 4,
+      screen.width - barLeft - barGap * 2 - dots,
+      barHeight,
+    );
+    final dotsRect = Rect.fromLTWH(
+      bar.right + barGap,
+      top + 4,
+      dots,
+      barHeight,
+    );
 
     return Stack(
       children: <Widget>[
@@ -91,9 +132,10 @@ class _HomePageState extends State<HomePage> {
           onHorizontalDragStart: (_) => _drag = 0,
           onHorizontalDragUpdate: (details) => _drag += details.delta.dx,
           onHorizontalDragEnd: (_) {
-            if (_forYou) return;
+            if (widget.mode != HomeMode.library) return;
             final tabs = Tab.values;
             final i = tabs.indexOf(widget.tab);
+            const limit = 56.0;
             if (_drag < -limit && i < tabs.length - 1) {
               widget.onTab(tabs[i + 1]);
             }
@@ -102,191 +144,233 @@ class _HomePageState extends State<HomePage> {
             }
             _drag = 0;
           },
-          child: SizedBox.expand(
-            child: _forYou
-                ? ForYouPage(
-                    shelf: widget.shelf,
-                    player: widget.player,
-                    account: widget.account,
-                    headTop: contentTop,
-                    onOpen: widget.onOpen,
-                    onOpenSheet: widget.onOpenSheet,
-                  )
-                : switch (widget.tab) {
-                    Tab.favorites => FavoriteList(
-                      player: widget.player,
-                      headTop: headTop,
-                      favorites: widget.shelf.favorites,
-                      account: widget.account,
-                      onSignIn: widget.onSignIn,
-                      onSignOut: widget.onSignOut,
-                      onPickFile: widget.onPickFile,
-                      cloud: widget.shelf.cloud,
-                      onCloud: widget.onCloud,
-                    ),
-                    Tab.podcasts => PodcastList(
-                      shows: widget.shelf.podcasts,
-                      onOpen: widget.onOpen,
-                      headTop: headTop,
-                    ),
-                    _ => ItemGrid(
-                      tab: widget.tab,
-                      items: widget.shelf.of(widget.tab),
-                      onOpen: widget.onOpen,
-                      headTop: headTop,
-                    ),
-                  },
+          child: SizedBox.expand(child: _body(contentTop)),
+        ),
+
+        // The white (or black) top edge: content melts into it as it scrolls
+        // underneath. It is a slab under the glass, though, and a bright slab
+        // under a dark plate reads grey, so both the frosted pass and the wash
+        // are switches in settings.
+        Align(
+          alignment: Alignment.topCenter,
+          child: TopBlur(
+            height: blurHeight,
+            dark: widget.dark,
+            haze: GlassSettings.topHaze,
+            blur: GlassSettings.topBlur,
           ),
         ),
 
-        // The white top edge: content melts into it as it scrolls underneath.
-        Align(
-          alignment: Alignment.topCenter,
-          child: TopBlur(height: blurHeight, dark: widget.dark),
-        ),
-
-        Align(
-          alignment: Alignment.topCenter,
-          child: Padding(
-            padding: EdgeInsets.only(top: top),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.only(top: 2, right: 8),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: <Widget>[
-                      _ModeButton(
-                        forYou: _forYou,
-                        onTap: () => showHomeMode(
-                          context,
-                          forYou: _forYou,
-                          onPick: _pickMode,
-                        ),
-                      ),
-                      const SizedBox(width: 3),
-                      _TopIcon(
-                        onTap: () {},
-                        child: GlyphSearch(color: Tok.ink),
-                      ),
-                      _TopIcon(
-                        onTap: () => showTopMenu(
-                          context,
-                          account: widget.account,
-                          dark: widget.dark,
-                          onToggleTheme: widget.onToggleTheme,
-                          onSignOut: widget.onSignOut,
-                          themeMode: widget.themeMode,
-                          onThemeMode: widget.onThemeMode,
-                          onAppearance: widget.onAppearance,
-                          gameMode: widget.gameMode,
-                          onGameMode: widget.onGameMode,
-                        ),
-                        child: GlyphMore(color: Tok.ink),
-                      ),
-                    ],
+        Positioned(
+          left: 0,
+          right: 0,
+          top: top + 4,
+          height: barHeight,
+          child: Row(
+            children: <Widget>[
+              const SizedBox(width: barLeft),
+              GlassLens(
+                rect: bar,
+                // The corner dial reads the same way the player bar's does:
+                // 1 is a true capsule, lower values square it off.
+                radius: GlassSettings.corner * (barHeight / 2),
+                bevel: barHeight,
+                // No pinned plate: the plate, the blur, the pull and the
+                // contour all come from [GlassSettings], so one dial moves both
+                // this capsule and the player bar. `bevel` is the face's own
+                // height, which keeps every radius the same fraction of it.
+                // No drop shadow: a 40 dp blur of black around a bar that hangs
+                // over covers reads as a smudge, and the dock below is the only
+                // surface in the app that floats over the page.
+                shadow: false,
+                // The glass is only a surface: a tap that misses a tab or the
+                // search glyph must stop here instead of reaching the grid
+                // scrolling underneath.
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {},
+                  child: _TopCapsule(
+                    mode: widget.mode,
+                    tab: widget.tab,
+                    onTab: widget.onTab,
+                    onMenu: _openMenu,
+                    onSearch: () {},
                   ),
                 ),
-                if (!_forYou) TabStrip(tab: widget.tab, onTab: widget.onTab),
-              ],
-            ),
+              ),
+              const SizedBox(width: barGap),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _openMenu,
+                child: GlassLens(
+                  rect: dotsRect,
+                  radius: dots / 2,
+                  bevel: dots,
+                  shadow: false,
+                  child: const Center(
+                    child: GlyphMore(color: Color(0xF2FFFFFF)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: barGap),
+            ],
           ),
         ),
       ],
     );
   }
-}
 
-class _TopIcon extends StatelessWidget {
-  const _TopIcon({required this.onTap, required this.child});
-
-  final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox(width: 42, height: 42, child: Center(child: child)),
-    );
-  }
-}
-
-class _ModeButton extends StatelessWidget {
-  const _ModeButton({required this.forYou, required this.onTap});
-
-  final bool forYou;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        height: 30,
-        padding: const EdgeInsets.only(left: 11, right: 7),
-        decoration: BoxDecoration(
-          color: Tok.chip,
-          borderRadius: BorderRadius.circular(50),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              forYou ? '为你推荐' : '资料库',
-              style: tokText(11.5, weight: FontWeight.w600, color: Tok.ink),
-            ),
-            const SizedBox(width: 3),
-            GlyphChevronDown(size: 11, color: Tok.muted),
-          ],
-        ),
+  Widget _body(double headTop) {
+    return switch (widget.mode) {
+      HomeMode.recommend => ForYouPage(
+        api: widget.api,
+        shelf: widget.shelf,
+        player: widget.player,
+        account: widget.account,
+        headTop: headTop,
+        onOpen: widget.onOpen,
+        onOpenSheet: widget.onOpenSheet,
       ),
-    );
+      HomeMode.fm => FmPage(
+        api: widget.api,
+        player: widget.player,
+        account: widget.account,
+        headTop: headTop,
+      ),
+      HomeMode.charts => ChartsPage(
+        api: widget.api,
+        account: widget.account,
+        headTop: headTop,
+        onOpen: widget.onOpen,
+      ),
+      HomeMode.library => switch (widget.tab) {
+        Tab.favorites => FavoriteList(
+          player: widget.player,
+          headTop: headTop,
+          favorites: widget.shelf.favorites,
+          account: widget.account,
+          onSignIn: widget.onSignIn,
+          onSignOut: widget.onSignOut,
+          onPickFile: widget.onPickFile,
+          cloud: widget.shelf.cloud,
+          onCloud: widget.onCloud,
+        ),
+        Tab.podcasts => PodcastList(
+          shows: widget.shelf.podcasts,
+          onOpen: widget.onOpen,
+          headTop: headTop,
+        ),
+        _ => ItemGrid(
+          tab: widget.tab,
+          items: widget.shelf.of(widget.tab),
+          onOpen: widget.onOpen,
+          headTop: headTop,
+        ),
+      },
+    };
   }
 }
 
-class TabStrip extends StatelessWidget {
-  const TabStrip({super.key, required this.tab, required this.onTab});
+/// The big capsule at the top, cut from the same glass as the player bar. In
+/// the library it is the four tabs, the chosen one on a raised pill; on the
+/// other pages it is their name, with a chevron for the menu that switches
+/// pages. Search sits at its right edge either way.
+class _TopCapsule extends StatelessWidget {
+  const _TopCapsule({
+    required this.mode,
+    required this.tab,
+    required this.onTab,
+    required this.onMenu,
+    required this.onSearch,
+  });
 
+  final HomeMode mode;
   final Tab tab;
   final ValueChanged<Tab> onTab;
+  final VoidCallback onMenu;
+  final VoidCallback onSearch;
 
   @override
   Widget build(BuildContext context) {
-    final tabs = Tab.values;
-    return SizedBox(
-      height: 50,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            for (var i = 0; i < tabs.length; i++) ...<Widget>[
-              if (i > 0) const SizedBox(width: 30),
-              _TabButton(
-                tab: tabs[i],
-                selected: tabs[i] == tab,
-                onTap: () => onTab(tabs[i]),
+    return Row(
+      children: <Widget>[
+        if (mode == HomeMode.library) ...<Widget>[
+          const SizedBox(width: 4),
+          Expanded(
+            child: Row(
+              children: <Widget>[
+                for (final t in Tab.values)
+                  Expanded(
+                    child: _Segment(
+                      label: t.label,
+                      selected: t == tab,
+                      onTap: () => onTab(t),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ] else ...<Widget>[
+          const SizedBox(width: 16),
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onMenu,
+              child: Row(
+                children: <Widget>[
+                  Flexible(
+                    child: Text(
+                      mode.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokText(
+                        15,
+                        weight: FontWeight.w700,
+                        color: const Color(0xFFFFFFFF),
+                      ).copyWith(shadows: _glassShadow),
+                    ),
+                  ),
+                  const SizedBox(width: 3),
+                  GlyphChevronDown(
+                    size: 11,
+                    color: const Color(0xB3FFFFFF),
+                  ),
+                ],
               ),
-            ],
-          ],
+            ),
+          ),
+        ],
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onSearch,
+          child: SizedBox(
+            width: 42,
+            height: 46,
+            child: Center(
+              child: GlyphSearch(size: 19, color: const Color(0xF2FFFFFF)),
+            ),
+          ),
         ),
-      ),
+        const SizedBox(width: 4),
+      ],
     );
   }
 }
 
-class _TabButton extends StatelessWidget {
-  const _TabButton({
-    required this.tab,
+/// Text on the smoked plate needs the same soft dark edge the player bar's
+/// title has, or it dies over a bright cover scrolling underneath.
+const List<Shadow> _glassShadow = <Shadow>[
+  Shadow(color: Color(0x99000000), blurRadius: 8, offset: Offset(0, 2)),
+];
+
+class _Segment extends StatelessWidget {
+  const _Segment({
+    required this.label,
     required this.selected,
     required this.onTap,
   });
 
-  final Tab tab;
+  final String label;
   final bool selected;
   final VoidCallback onTap;
 
@@ -295,29 +379,24 @@ class _TabButton extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              tab.label,
-              style: tokText(
-                15,
-                weight: selected ? FontWeight.w700 : FontWeight.w400,
-                color: selected ? Tok.ink : Tok.muted,
-              ),
-            ),
-            const SizedBox(height: 5),
-            Container(
-              width: 22,
-              height: 3,
-              decoration: BoxDecoration(
-                color: selected ? Tok.red : const Color(0x00000000),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ],
+      child: Container(
+        height: 32,
+        margin: const EdgeInsets.symmetric(vertical: 7, horizontal: 1.5),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? const Color(0x2EFFFFFF) : const Color(0x00000000),
+          borderRadius: BorderRadius.circular(16),
+          border: selected
+              ? Border.all(color: const Color(0x3DFFFFFF), width: 0.8)
+              : null,
+        ),
+        child: Text(
+          label,
+          style: tokText(
+            13.5,
+            weight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? const Color(0xFFFFFFFF) : const Color(0xB3FFFFFF),
+          ),
         ),
       ),
     );

@@ -190,6 +190,7 @@ class _GlassLensState extends State<GlassLens> {
                     radius: radius,
                     dpr: dpr,
                     glow: widget.glow,
+                    rim: GlassSettings.rim,
                   ),
                 ),
               ),
@@ -235,16 +236,23 @@ class _BarOutlinePainter extends CustomPainter {
 /// Light, not a second border. One physical pixel of 80% white sits on the
 /// edge, while two wide, low-opacity cyan/violet layers bloom inward with
 /// `plus`, so the edge reads as emitted light rather than white paint.
+///
+/// Both the white core and the bloom are authored against the 66 dp player bar
+/// and scale with the face, so the 46 dp capsule wears the same contour instead
+/// of a halo that fills it. [rim] is the dial: 0 removes the contour, 1 is the
+/// reference.
 class _InnerGlowPainter extends CustomPainter {
   const _InnerGlowPainter({
     required this.radius,
     required this.dpr,
     this.glow = 1,
+    this.rim = 1,
   });
 
   final double radius;
   final double dpr;
   final double glow;
+  final double rim;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -252,34 +260,31 @@ class _InnerGlowPainter extends CustomPainter {
       Offset.zero & size,
       Radius.circular(radius),
     );
+    final scale = (size.height / 66).clamp(0.35, 1.0);
+    final light = glow * rim * scale;
+    if (rim <= 0) return;
+
     canvas
       ..save()
       ..clipRRect(shape);
 
-    void stroke(
-      double widthInDevicePx,
-      Color color, {
-      double blurInDevicePx = 0,
-    }) {
+    void stroke(double widthInDevicePx, Color color, {double blur = 0}) {
       final paint = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = widthInDevicePx / dpr
         ..color = color
         ..blendMode = BlendMode.plus;
-      if (blurInDevicePx > 0) {
-        paint.maskFilter = MaskFilter.blur(
-          BlurStyle.normal,
-          blurInDevicePx * glow / dpr,
-        );
+      if (blur > 0) {
+        paint.maskFilter = MaskFilter.blur(BlurStyle.normal, blur / dpr);
       }
       canvas.drawRRect(shape, paint);
     }
 
     // The colour is the effect: cool cyan fades to violet well inside the rim.
-    stroke(42 * glow, const Color(0x0AB18CFF), blurInDevicePx: 16);
-    stroke(20 * glow, const Color(0x127FD4FF), blurInDevicePx: 6);
+    stroke(42 * light, const Color(0x0AB18CFF), blur: 16 * scale);
+    stroke(20 * light, const Color(0x127FD4FF), blur: 6 * scale);
     // Exactly one device pixel inside the clip, with no blur to thicken it.
-    stroke(2, const Color(0xCCFFFFFF));
+    stroke(2, Color.fromARGB((0xCC * rim).round(), 255, 255, 255));
 
     canvas.restore();
   }
@@ -288,7 +293,8 @@ class _InnerGlowPainter extends CustomPainter {
   bool shouldRepaint(_InnerGlowPainter oldDelegate) =>
       oldDelegate.radius != radius ||
       oldDelegate.dpr != dpr ||
-      oldDelegate.glow != glow;
+      oldDelegate.glow != glow ||
+      oldDelegate.rim != rim;
 }
 
 /// The reference highlight is a white stroke around the rounded rect, blurred

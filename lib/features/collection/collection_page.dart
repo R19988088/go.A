@@ -155,11 +155,13 @@ class _CollectionPageState extends State<CollectionPage> {
   }
 
   Widget _hero() {
-    final kindLabel = switch (widget.item.kind) {
-      Kind.playlist => '歌单',
-      Kind.album => '专辑',
-      Kind.podcast => '播客',
-    };
+    final kindLabel =
+        widget.item.kindLabel ??
+        switch (widget.item.kind) {
+          Kind.playlist => '歌单',
+          Kind.album => '专辑',
+          Kind.podcast => '播客',
+        };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[

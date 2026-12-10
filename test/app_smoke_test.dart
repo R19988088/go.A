@@ -96,6 +96,7 @@ void main() {
     expect(find.text('歌单'), findsOneWidget);
     expect(find.text('收藏'), findsOneWidget);
     expect(find.text('晨间歌单'), findsOneWidget);
+    expect(find.byType(GlyphSearch), findsOneWidget);
 
     await tester.tap(find.text('专辑'));
     await tester.pump();
@@ -104,6 +105,35 @@ void main() {
     await tester.tap(find.text('播客'));
     await tester.pump();
     expect(find.text('深夜播客'), findsOneWidget);
+  });
+
+  testWidgets('the top menu switches to 私人 FM and back to the library', (
+    tester,
+  ) async {
+    await build(tester);
+    await tester.tap(find.byType(GlyphMore));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('为你推荐'), findsOneWidget);
+    expect(find.text('私人 FM'), findsOneWidget);
+    expect(find.text('排行榜'), findsOneWidget);
+    expect(find.text('资料库'), findsOneWidget);
+
+    await tester.tap(find.text('私人 FM'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('开始播放'), findsOneWidget);
+    expect(find.text('歌单'), findsNothing);
+
+    await tester.tap(find.byType(GlyphMore));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('资料库'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('歌单'), findsOneWidget);
+    expect(find.text('开始播放'), findsNothing);
   });
 
   testWidgets('opening a collection, a song, and going back peels the stack', (

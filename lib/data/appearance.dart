@@ -18,8 +18,17 @@ class GlassSettings {
   static const double defaultBrightness = 0;
   static const double defaultOpacity = 0.75;
   static const double defaultHighlight = 0;
+  // The white contour on the inside of the rim: one device pixel of light plus
+  // its cool bloom. It is its own dial because the contour, not the plate, is
+  // what reads as "glass" at a glance, and it has to hold at any size.
+  static const double defaultRim = 1;
   static const double defaultShadow = 1;
   static const bool defaultDepth = false;
+  // The white/black wash behind the status bar. On by default because content
+  // melts into it; off gives a bar that reads the covers straight through.
+  static const bool defaultTopHaze = true;
+  // The frosted pass behind the status bar, before the wash.
+  static const bool defaultTopBlur = true;
 
   static double corner = defaultCorner;
   static double blur = defaultBlur;
@@ -30,8 +39,11 @@ class GlassSettings {
   static double brightness = defaultBrightness;
   static double opacity = defaultOpacity;
   static double highlight = defaultHighlight;
+  static double rim = defaultRim;
   static double shadow = defaultShadow;
   static bool depth = defaultDepth;
+  static bool topHaze = defaultTopHaze;
+  static bool topBlur = defaultTopBlur;
 
   /// Bumped whenever a value changes so the capsule rebuilds its shader.
   static int revision = 0;
@@ -45,10 +57,13 @@ class GlassSettings {
   static const String _kBrightness = 'mygo.glass.brightness';
   static const String _kOpacity = 'mygo.glass.opacity';
   static const String _kHighlight = 'mygo.glass.highlight';
+  static const String _kRim = 'mygo.glass.rim';
   static const String _kShadow = 'mygo.glass.shadow';
   static const String _kDepth = 'mygo.glass.depth';
+  static const String _kTopHaze = 'mygo.glass.haze';
+  static const String _kTopBlur = 'mygo.glass.topblur';
   static const String _kRevision = 'mygo.glass.rev';
-  static const int _revision = 3;
+  static const int _revision = 5;
 
   static double _readDouble(
     SharedPreferences p,
@@ -73,11 +88,22 @@ class GlassSettings {
     brightness = _readDouble(p, _kBrightness, defaultBrightness);
     opacity = _readDouble(p, _kOpacity, defaultOpacity);
     highlight = _readDouble(p, _kHighlight, defaultHighlight);
+    rim = _readDouble(p, _kRim, defaultRim).clamp(0.0, 1.0);
     shadow = _readDouble(p, _kShadow, defaultShadow);
     final savedDepth = p.get(_kDepth);
     depth = savedDepth is bool ? savedDepth : defaultDepth;
+    final savedHaze = p.get(_kTopHaze);
+    topHaze = savedHaze is bool ? savedHaze : defaultTopHaze;
+    final savedTopBlur = p.get(_kTopBlur);
+    topBlur = savedTopBlur is bool ? savedTopBlur : defaultTopBlur;
 
     if ((p.getInt(_kRevision) ?? 0) != _revision) {
+      // Under about half opacity there is no plate left, only the backdrop
+      // seen through a lens: the capsule then goes white over the library and
+      // the player bar goes black over a cover, and the two stop reading as
+      // one material. Bring the plate back to the reference once; the dial
+      // still goes anywhere afterwards.
+      if (opacity < 0.55) opacity = defaultOpacity;
       await save();
     }
   }
@@ -92,8 +118,11 @@ class GlassSettings {
     brightness = defaultBrightness;
     opacity = defaultOpacity;
     highlight = defaultHighlight;
+    rim = defaultRim;
     shadow = defaultShadow;
     depth = defaultDepth;
+    topHaze = defaultTopHaze;
+    topBlur = defaultTopBlur;
     revision++;
   }
 
@@ -110,8 +139,11 @@ class GlassSettings {
     await p.setDouble(_kBrightness, brightness);
     await p.setDouble(_kOpacity, opacity);
     await p.setDouble(_kHighlight, highlight);
+    await p.setDouble(_kRim, rim);
     await p.setDouble(_kShadow, shadow);
     await p.setBool(_kDepth, depth);
+    await p.setBool(_kTopHaze, topHaze);
+    await p.setBool(_kTopBlur, topBlur);
     await p.setInt(_kRevision, _revision);
   }
 }

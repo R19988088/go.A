@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart';
 import 'data/api.dart';
 import 'data/appearance.dart';
 import 'data/cache.dart';
+import 'data/discovery.dart';
 import 'data/models.dart';
 import 'data/onsets.dart';
 import 'data/platform.dart';
@@ -74,6 +75,7 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
   Shelf? _shelf;
   final List<_Layer> _stack = <_Layer>[];
   Tab _tab = Tab.playlists;
+  HomeMode _homeMode = HomeMode.library;
   int _themeMode = 0;
   bool _syncing = false;
   String? _fail;
@@ -93,6 +95,7 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
     _account = widget.account;
     _shelf = widget.shelf;
     _tab = SessionCache.tab ?? Tab.playlists;
+    _homeMode = SettingsStore.home;
     _themeMode = SettingsStore.themeMode;
     Tok.apply(SettingsStore.dark);
     _guest = widget.account == null && widget.shelf != null;
@@ -171,6 +174,7 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
       }
       final account = Account(profile.userId, profile.nickname, profile.avatar);
       await SessionStore.save(cookie, account);
+      Discovery.clear();
       final cached = await Store.read(account.userId);
       if (!mounted) return;
       setState(() {
@@ -191,6 +195,7 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
     widget.api.cookie = '';
     await SessionStore.clear();
     SessionCache.clear();
+    Discovery.clear();
     await PlayerSession.clear();
     await Store.clear();
     if (!mounted) return;
@@ -240,7 +245,19 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
       onAppearance: () => setState(() {}),
       gameMode: _gameMode,
       onGameMode: _setGameMode,
+      mode: _homeMode,
+      onMode: _setHomeMode,
     );
+  }
+
+  /// Picking a page from the menu also leaves whatever collection or song page
+  /// was open: the new page belongs at the top of the app, not under a song.
+  void _setHomeMode(HomeMode mode) {
+    SettingsStore.saveHome(mode);
+    setState(() {
+      _homeMode = mode;
+      _stack.clear();
+    });
   }
 
   void _setGameMode(bool value) {
@@ -530,6 +547,9 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
           active: layers.isEmpty,
           enter: false,
           child: HomePage(
+            api: widget.api,
+            mode: _homeMode,
+            onMode: _setHomeMode,
             tab: _tab,
             onTab: (tab) {
               SessionCache.setTab(tab);

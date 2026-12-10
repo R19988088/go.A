@@ -5,18 +5,22 @@
 library;
 
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
 import '../data/appearance.dart';
+import '../data/models.dart';
 import '../data/session.dart';
 import '../data/settings.dart';
 import '../theme/tokens.dart';
 import 'cover_art.dart';
 import 'glyphs.dart';
 
+/// The sheet's plate: white smoke rather than paint, so the blurred page
+/// behind still tints it the way the bars are tinted.
 Color get _popover =>
-    Tok.dark ? const Color(0xFF1E1E22) : const Color(0xFFFFFFFF);
+    Tok.dark ? const Color(0xE61E1E22) : const Color(0xE6FFFFFF);
 
 Color get _hairline =>
     Tok.dark ? const Color(0x33FFFFFF) : const Color(0x14000000);
@@ -34,6 +38,8 @@ Future<void> showTopMenu(
   VoidCallback? onAppearance,
   bool gameMode = false,
   ValueChanged<bool>? onGameMode,
+  required HomeMode mode,
+  required ValueChanged<HomeMode> onMode,
 }) {
   final root = context;
   return showGeneralDialog<void>(
@@ -51,6 +57,9 @@ Future<void> showTopMenu(
             right: 10,
             child: _MenuCard(
               dark: dark,
+              mode: mode,
+              onMode: onMode,
+              maxHeight: MediaQuery.sizeOf(dialog).height - top - 64,
               onTheme: () {
                 Navigator.of(dialog).pop();
                 onToggleTheme();
@@ -103,6 +112,9 @@ Future<void> showTopMenu(
 class _MenuCard extends StatelessWidget {
   const _MenuCard({
     required this.dark,
+    required this.mode,
+    required this.onMode,
+    required this.maxHeight,
     required this.onTheme,
     required this.onSettings,
     required this.gameMode,
@@ -110,6 +122,9 @@ class _MenuCard extends StatelessWidget {
   });
 
   final bool dark;
+  final HomeMode mode;
+  final ValueChanged<HomeMode> onMode;
+  final double maxHeight;
   final VoidCallback onTheme;
   final VoidCallback onSettings;
   final bool gameMode;
@@ -118,14 +133,22 @@ class _MenuCard extends StatelessWidget {
   /// (or a test host) must not show a switch it cannot flip.
   final VoidCallback? onGameMode;
 
+  void _pick(BuildContext context, HomeMode next) {
+    Navigator.of(context).pop();
+    if (next != mode) onMode(next);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(16);
     return Container(
       width: 224,
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      // The same liquid glass as the bars, cut with a plain backdrop blur:
+      // the sheet's height follows its rows, so it cannot carry the fixed
+      // lens rectangle [GlassLens] needs.
       decoration: BoxDecoration(
-        color: _popover,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _hairline, width: 0.8),
+        borderRadius: radius,
         boxShadow: const <BoxShadow>[
           BoxShadow(
             color: Color(0x33000000),
@@ -134,35 +157,90 @@ class _MenuCard extends StatelessWidget {
           ),
         ],
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          _MenuRow(
-            leading: _SunMoon(dark: dark),
-            label: dark ? '深色模式' : '浅色模式',
-            trailing: _MiniSwitch(value: !dark),
-            onTap: onTheme,
-          ),
-          if (onGameMode != null) ...<Widget>[
+      child: ClipRRect(
+        borderRadius: radius,
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: _popover,
+              borderRadius: radius,
+              border: Border.all(color: _hairline, width: 0.8),
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 2),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('浏览', style: tokText(10.5, color: Tok.faint)),
+                    ),
+                  ),
+            _MenuRow(
+              leading: GlyphSparkle(size: 18, color: Tok.ink),
+              label: '为你推荐',
+              trailing: mode == HomeMode.recommend
+                  ? const GlyphCheck()
+                  : const SizedBox.shrink(),
+              onTap: () => _pick(context, HomeMode.recommend),
+            ),
+            _MenuRow(
+              leading: GlyphRadio(size: 18, color: Tok.ink),
+              label: '私人 FM',
+              trailing: mode == HomeMode.fm
+                  ? const GlyphCheck()
+                  : const SizedBox.shrink(),
+              onTap: () => _pick(context, HomeMode.fm),
+            ),
+            _MenuRow(
+              leading: GlyphCharts(size: 18, color: Tok.ink),
+              label: '排行榜',
+              trailing: mode == HomeMode.charts
+                  ? const GlyphCheck()
+                  : const SizedBox.shrink(),
+              onTap: () => _pick(context, HomeMode.charts),
+            ),
+            _MenuRow(
+              leading: GlyphLibrary(size: 18, color: Tok.ink),
+              label: '资料库',
+              trailing: mode == HomeMode.library
+                  ? const GlyphCheck()
+                  : const SizedBox.shrink(),
+              onTap: () => _pick(context, HomeMode.library),
+            ),
             Container(height: 0.7, color: _hairline),
             _MenuRow(
-              leading: GlyphGamepad(size: 18, color: Tok.ink),
-              label: '游戏模式',
-              trailing: _MiniSwitch(value: gameMode),
-              onTap: onGameMode!,
+              leading: _SunMoon(dark: dark),
+              label: dark ? '深色模式' : '浅色模式',
+              trailing: _MiniSwitch(value: !dark),
+              onTap: onTheme,
             ),
-          ],
-          Container(height: 0.7, color: _hairline),
-          _MenuRow(
-            leading: const _SlidersIcon(),
-            label: '设置',
-            trailing: Text(
-              '›',
-              style: tokText(20, color: Tok.faint, weight: FontWeight.w400),
+            if (onGameMode != null) ...<Widget>[
+              Container(height: 0.7, color: _hairline),
+              _MenuRow(
+                leading: GlyphGamepad(size: 18, color: Tok.ink),
+                label: '游戏模式',
+                trailing: _MiniSwitch(value: gameMode),
+                onTap: onGameMode!,
+              ),
+            ],
+            Container(height: 0.7, color: _hairline),
+            _MenuRow(
+              leading: const _SlidersIcon(),
+              label: '设置',
+              trailing: Text(
+                '›',
+                style: tokText(20, color: Tok.faint, weight: FontWeight.w400),
+              ),
+              onTap: onSettings,
             ),
-            onTap: onSettings,
+                ],
+              ),
+            ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -524,7 +602,30 @@ Future<void> showSettings(
                             onChanged: (v) =>
                                 apply(() => GlassSettings.highlight = v / 100),
                           ),
+                          _StepperRow(
+                            label: '轮廓光',
+                            value: (GlassSettings.rim * 100).round(),
+                            min: 0,
+                            max: 100,
+                            unit: '%',
+                            onChanged: (v) =>
+                                apply(() => GlassSettings.rim = v / 100),
+                          ),
                           const SizedBox(height: 2),
+                          _SwitchRow(
+                            label: '顶部模糊',
+                            note: '状态栏下那层磨砂，关掉就是清透的玻璃',
+                            value: GlassSettings.topBlur,
+                            onChanged: (v) =>
+                                apply(() => GlassSettings.topBlur = v),
+                          ),
+                          _SwitchRow(
+                            label: '顶部渐变',
+                            note: '状态栏下方那层白雾，关掉就是纯玻璃',
+                            value: GlassSettings.topHaze,
+                            onChanged: (v) =>
+                                apply(() => GlassSettings.topHaze = v),
+                          ),
                           _SwitchRow(
                             label: '深度增强',
                             note: '沿法线再推一次，边缘更厚',
@@ -669,7 +770,11 @@ class _ThemePicker extends StatelessWidget {
   }
 }
 
-class _StepperRow extends StatelessWidget {
+/// One dial: the label, then a pill with a step down, the value, and a step up.
+/// The pill is also a scrubber — dragging it left or right crosses the range
+/// without lifting a finger — while a vertical drag anywhere on it still moves
+/// the sheet, because the recognizers settle that in the gesture arena.
+class _StepperRow extends StatefulWidget {
   const _StepperRow({
     required this.label,
     required this.value,
@@ -687,13 +792,35 @@ class _StepperRow extends StatelessWidget {
   final ValueChanged<int> onChanged;
 
   @override
+  State<_StepperRow> createState() => _StepperRowState();
+}
+
+class _StepperRowState extends State<_StepperRow> {
+  /// Left-over drag distance that has not yet become a whole step.
+  double _carry = 0;
+
+  void _step(int delta) {
+    final next = (widget.value + delta).clamp(widget.min, widget.max);
+    if (next != widget.value) widget.onChanged(next);
+  }
+
+  void _scrub(double dx) {
+    final span = widget.max - widget.min;
+    if (span <= 0) return;
+    // One pill of travel is the whole range, so the feel is the same for a
+    // 0–24 blur dial and a 0–200 saturation dial.
+    final perStep = 176 / span;
+    _carry += dx;
+    final steps = (_carry / perStep).truncate();
+    if (steps == 0) return;
+    _carry -= steps * perStep;
+    _step(steps);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final canDown = value > min;
-    final canUp = value < max;
-    void step(int delta) {
-      final next = (value + delta).clamp(min, max);
-      if (next != value) onChanged(next);
-    }
+    final canDown = widget.value > widget.min;
+    final canUp = widget.value < widget.max;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -701,49 +828,58 @@ class _StepperRow extends StatelessWidget {
         children: <Widget>[
           SizedBox(
             width: 92,
-            child: Text(label, style: tokText(12.5, color: Tok.ink)),
+            child: Text(widget.label, style: tokText(12.5, color: Tok.ink)),
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: Container(
-              height: 36,
-              decoration: BoxDecoration(
-                color: Tok.dark
-                    ? const Color(0xFF26262A)
-                    : const Color(0xFFF7F7F9),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragStart: (_) => _carry = 0,
+              onHorizontalDragUpdate: (details) => _scrub(details.delta.dx),
+              child: Container(
+                height: 36,
+                decoration: BoxDecoration(
                   color: Tok.dark
-                      ? const Color(0x22FFFFFF)
-                      : const Color(0x14000000),
-                  width: 0.8,
+                      ? const Color(0xFF26262A)
+                      : const Color(0xFFF7F7F9),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: Tok.dark
+                        ? const Color(0x22FFFFFF)
+                        : const Color(0x14000000),
+                    width: 0.8,
+                  ),
                 ),
-              ),
-              child: Row(
-                children: <Widget>[
-                  _StepButton(
-                    glyph: '‹',
-                    enabled: canDown,
-                    onTap: () => step(-1),
-                  ),
-                  Expanded(
-                    child: Text(
-                      '$value$unit',
-                      textAlign: TextAlign.center,
-                      style:
-                          tokText(
-                            12,
-                            color: Tok.ink,
-                            weight: FontWeight.w500,
-                          ).copyWith(
-                            fontFeatures: const <FontFeature>[
-                              FontFeature.tabularFigures(),
-                            ],
-                          ),
+                child: Row(
+                  children: <Widget>[
+                    _StepButton(
+                      glyph: '‹',
+                      enabled: canDown,
+                      onTap: () => _step(-1),
                     ),
-                  ),
-                  _StepButton(glyph: '›', enabled: canUp, onTap: () => step(1)),
-                ],
+                    Expanded(
+                      child: Text(
+                        '${widget.value}${widget.unit}',
+                        textAlign: TextAlign.center,
+                        style:
+                            tokText(
+                              12,
+                              color: Tok.ink,
+                              weight: FontWeight.w500,
+                            ).copyWith(
+                              fontFeatures: const <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                      ),
+                    ),
+                    _StepButton(
+                      glyph: '›',
+                      enabled: canUp,
+                      onTap: () => _step(1),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -907,155 +1043,6 @@ class _AccountCard extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// The popup behind the button to the left of search.
-Future<void> showHomeMode(
-  BuildContext context, {
-  required bool forYou,
-  required ValueChanged<bool> onPick,
-}) {
-  return showGeneralDialog<void>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'home-mode',
-    barrierColor: const Color(0x33000000),
-    transitionDuration: const Duration(milliseconds: 160),
-    pageBuilder: (dialog, _, _) {
-      return Center(
-        child: Container(
-          width: 286,
-          decoration: BoxDecoration(
-            color: _popover,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: _hairline, width: 0.8),
-            boxShadow: const <BoxShadow>[
-              BoxShadow(
-                color: Color(0x33000000),
-                blurRadius: 30,
-                offset: Offset(0, 14),
-              ),
-            ],
-          ),
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 6),
-                  child: Text('首页显示', style: tokText(12.5, color: Tok.faint)),
-                ),
-              ),
-              _ModeRow(
-                title: '为你推荐',
-                subtitle: '从收藏和歌单里挑给你的',
-                selected: forYou,
-                onTap: () {
-                  Navigator.of(dialog).pop();
-                  onPick(true);
-                },
-              ),
-              _ModeRow(
-                title: '资料库',
-                subtitle: '歌单、专辑、播客、收藏',
-                selected: !forYou,
-                onTap: () {
-                  Navigator.of(dialog).pop();
-                  onPick(false);
-                },
-              ),
-            ],
-          ),
-        ),
-      );
-    },
-    transitionBuilder: (context, animation, _, child) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
-      );
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.96, end: 1).animate(curved),
-          child: child,
-        ),
-      );
-    },
-  );
-}
-
-class _ModeRow extends StatelessWidget {
-  const _ModeRow({
-    required this.title,
-    required this.subtitle,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String title;
-  final String subtitle;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    title,
-                    style: tokText(
-                      15,
-                      weight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: selected ? Tok.ink : Tok.muted,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(subtitle, style: tokText(11, color: Tok.faint)),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            Container(
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: selected ? Tok.red : const Color(0x00000000),
-                border: Border.all(
-                  color: selected ? Tok.red : Tok.faint,
-                  width: 1.2,
-                ),
-              ),
-              child: selected
-                  ? const Center(
-                      child: Text(
-                        '✓',
-                        style: TextStyle(
-                          color: Color(0xFFFFFFFF),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    )
-                  : null,
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

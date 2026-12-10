@@ -47,6 +47,19 @@ void main() {
     expect(player.track.name, '第三首');
   });
 
+  test(
+    'a forward skip at the end asks for the next batch, not the first song',
+    () {
+      player.playQueue(tracks, 2, null, '私人 FM');
+      var asked = 0;
+      player.onQueueEnd = () => asked++;
+      player.skip(1);
+      expect(asked, 1);
+      expect(player.index, 2);
+      expect(player.track.name, '第三首');
+    },
+  );
+
   test('seeking updates the position and asks the native player to seek', () {
     player.playQueue(tracks, 0, null, '测试');
     player.seek(0.5);

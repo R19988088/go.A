@@ -4,6 +4,7 @@ library;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'models.dart';
 import 'platform.dart';
 
 enum Quality {
@@ -25,6 +26,7 @@ class SettingsStore {
   static const String _kQuality = 'mygo.quality';
   static const String _kDark = 'mygo.dark';
   static const String _kForYou = 'mygo.forYou';
+  static const String _kHome = 'mygo.home';
   static const String _kTheme = 'mygo.theme';
   static const String _kGame = 'mygo.game';
   static const String _kGameLevel = 'mygo.game.level';
@@ -34,7 +36,10 @@ class SettingsStore {
   /// 0 light, 1 dark, 2 follow the system.
   static int themeMode = 0;
   static bool dark = false;
-  static bool forYou = false;
+
+  /// Which page the top capsule is showing. The old build only had the two-way
+  /// 资料库 / 为你推荐 switch; [load] folds that value into the four-way mode.
+  static HomeMode home = HomeMode.library;
 
   /// Game mode only decides whether the capsule wears its gamepad button; it
   /// never changes how the library behaves.
@@ -48,7 +53,21 @@ class SettingsStore {
     dark = prefs.getBool(_kDark) ?? false;
     themeMode = prefs.getInt(_kTheme) ?? (dark ? 1 : 0);
     dark = themeMode == 1;
-    forYou = prefs.getBool(_kForYou) ?? false;
+    final savedHome = prefs.getString(_kHome);
+    if (savedHome != null) {
+      for (final mode in HomeMode.values) {
+        if (mode.name == savedHome) {
+          home = mode;
+          break;
+        }
+      }
+    } else {
+      // First launch after this update: the old two-way switch still says which
+      // page the listener left the app on.
+      home = (prefs.getBool(_kForYou) ?? false)
+          ? HomeMode.recommend
+          : HomeMode.library;
+    }
     game = prefs.getBool(_kGame) ?? false;
     gameLevel = prefs.getInt(_kGameLevel) ?? 0;
     final level = prefs.getString(_kQuality);
@@ -85,10 +104,12 @@ class SettingsStore {
     await prefs.setBool(_kDark, dark);
   }
 
-  static Future<void> saveForYou(bool value) async {
-    forYou = value;
+  static Future<void> saveHome(HomeMode mode) async {
+    home = mode;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_kForYou, value);
+    await prefs.setString(_kHome, mode.name);
+    // Keep the old switch in step: a downgraded build reads it.
+    await prefs.setBool(_kForYou, mode == HomeMode.recommend);
   }
 
   static Future<void> saveGame(bool value) async {

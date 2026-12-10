@@ -549,6 +549,240 @@ class _RingPainter extends CustomPainter {
       old.progress != progress || old.stroke != stroke;
 }
 
+/// A four-point sparkle for 为你推荐: the recommendation star.
+class GlyphSparkle extends StatelessWidget {
+  const GlyphSparkle({super.key, this.size = 18, this.color});
+
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) =>
+      _Glyph(size: size, color: color ?? Tok.ink, painter: _SparklePainter.new);
+}
+
+class _SparklePainter extends CustomPainter {
+  const _SparklePainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final path = Path()
+      ..moveTo(w * 0.50, h * 0.04)
+      ..lineTo(w * 0.61, h * 0.39)
+      ..lineTo(w * 0.96, h * 0.50)
+      ..lineTo(w * 0.61, h * 0.61)
+      ..lineTo(w * 0.50, h * 0.96)
+      ..lineTo(w * 0.39, h * 0.61)
+      ..lineTo(w * 0.04, h * 0.50)
+      ..lineTo(w * 0.39, h * 0.39)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_SparklePainter old) => old.color != color;
+}
+
+/// Broadcast waves for 私人 FM: a centre dot with arcs leaving both sides.
+class GlyphRadio extends StatelessWidget {
+  const GlyphRadio({
+    super.key,
+    this.size = 18,
+    this.color = const Color(0xFFFFFFFF),
+  });
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) =>
+      _Glyph(size: size, color: color, painter: _RadioPainter.new);
+}
+
+class _RadioPainter extends CustomPainter {
+  const _RadioPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final centre = Offset(w * 0.5, w * 0.5);
+    final dot = Paint()..color = color;
+    canvas.drawCircle(centre, w * 0.13, dot);
+    final stroke = Paint()
+      ..color = color
+      ..strokeWidth = w * 0.07
+      ..style = PaintingStyle.stroke;
+    for (final r in <double>[0.32, 0.46]) {
+      canvas.drawArc(
+        Rect.fromCircle(center: centre, radius: w * r),
+        -0.62,
+        1.24,
+        false,
+        stroke,
+      );
+      canvas.drawArc(
+        Rect.fromCircle(center: centre, radius: w * r),
+        3.14159 - 0.62,
+        1.24,
+        false,
+        stroke,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RadioPainter old) => old.color != color;
+}
+
+/// Three rising bars for 排行榜.
+class GlyphCharts extends StatelessWidget {
+  const GlyphCharts({super.key, this.size = 18, this.color});
+
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) =>
+      _Glyph(size: size, color: color ?? Tok.ink, painter: _ChartsPainter.new);
+}
+
+class _ChartsPainter extends CustomPainter {
+  const _ChartsPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final paint = Paint()..color = color;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.12, w * 0.56, w * 0.18, w * 0.30),
+        Radius.circular(w * 0.04),
+      ),
+      paint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.41, w * 0.36, w * 0.18, w * 0.50),
+        Radius.circular(w * 0.04),
+      ),
+      paint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.70, w * 0.14, w * 0.18, w * 0.72),
+        Radius.circular(w * 0.04),
+      ),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ChartsPainter old) => old.color != color;
+}
+
+/// Three stacked bars for 资料库: the shelves of the library.
+class GlyphLibrary extends StatelessWidget {
+  const GlyphLibrary({super.key, this.size = 18, this.color});
+
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) =>
+      _Glyph(size: size, color: color ?? Tok.ink, painter: _LibraryPainter.new);
+}
+
+class _LibraryPainter extends CustomPainter {
+  const _LibraryPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final paint = Paint()..color = color;
+    final radius = Radius.circular(w * 0.06);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.10, w * 0.14, w * 0.80, w * 0.14),
+        radius,
+      ),
+      paint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.10, w * 0.43, w * 0.62, w * 0.14),
+        radius,
+      ),
+      paint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.10, w * 0.72, w * 0.44, w * 0.14),
+        radius,
+      ),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_LibraryPainter old) => old.color != color;
+}
+
+/// A check for the menu's current page.
+class GlyphCheck extends StatelessWidget {
+  const GlyphCheck({
+    super.key,
+    this.size = 16,
+    this.color = const Color(0xFFC73043),
+  });
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) =>
+      _Glyph(size: size, color: color, painter: _CheckPainter.new);
+}
+
+class _CheckPainter extends CustomPainter {
+  const _CheckPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = w * 0.12
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(
+      Offset(w * 0.14, h * 0.52),
+      Offset(w * 0.40, h * 0.78),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(w * 0.40, h * 0.78),
+      Offset(w * 0.88, h * 0.24),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CheckPainter old) => old.color != color;
+}
+
 /// A gamepad for the game-mode button: a wide body with a d-pad on the left
 /// and two round buttons on the right, drawn with rounded strokes so it reads
 /// at 20 dp without an icon font.
