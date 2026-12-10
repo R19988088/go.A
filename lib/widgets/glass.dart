@@ -18,8 +18,9 @@ class GlassShaders {
     );
   }
 
-  /// Peak sigma of the top bar: 22 dp, converted to device pixels by the caller.
-  /// [horizontal] selects the first or second pass of the separable gaussian.
+  /// Peak sigma of the top bar: 24 dp, converted to device pixels by the
+  /// caller and reached exactly at the window's top edge. [horizontal] selects
+  /// the first or second pass of the separable gaussian.
   static ui.FragmentShader? blurShader({
     required double dpr,
     required double height,
@@ -28,7 +29,7 @@ class GlassShaders {
     final program = blur;
     if (program == null) return null;
     final shader = program.fragmentShader();
-    shader.setFloat(2, 22.0 * dpr);
+    shader.setFloat(2, 24.0 * dpr);
     shader.setFloat(3, height * dpr);
     shader.setFloat(4, horizontal ? 0.0 : 1.0);
     return shader;

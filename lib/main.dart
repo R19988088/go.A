@@ -57,8 +57,8 @@ Future<void> main() async {
   await GlassShaders.load();
 
   final pending = await PlatformBridge.initialPath();
+  await PlatformBridge.loadStatusBarHeight();
 
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Color(0x00000000),
@@ -89,14 +89,42 @@ Future<void> main() async {
           systemNavigationBarIconBrightness: Brightness.dark,
           systemNavigationBarContrastEnforced: false,
         ),
-        child: MyGoApp(
-          api: api,
-          player: player,
-          account: session?.account,
-          shelf: cached,
-          pendingPath: pending,
+        child: _SteadyTopInset(
+          height: PlatformBridge.statusBarHeight ?? 44,
+          child: MyGoApp(
+            api: api,
+            player: player,
+            account: session?.account,
+            shelf: cached,
+            pendingPath: pending,
+          ),
         ),
       ),
     ),
   );
+}
+
+/// The status bar is hidden, and a hidden bar reports no inset — every page here
+/// lays itself out from that inset, so they would all climb. This puts the
+/// number back, unchanged, and fullscreen only changes what is painted in that
+/// row: the app's own clock and one battery cell.
+class _SteadyTopInset extends StatelessWidget {
+  const _SteadyTopInset({required this.height, required this.child});
+
+  final double height;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    if (media.padding.top >= height) return child;
+    final top = height;
+    return MediaQuery(
+      data: media.copyWith(
+        padding: media.padding.copyWith(top: top),
+        viewPadding: media.viewPadding.copyWith(top: top),
+      ),
+      child: child,
+    );
+  }
 }

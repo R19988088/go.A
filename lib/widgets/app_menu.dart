@@ -626,6 +626,16 @@ Future<void> showSettings(
                             onChanged: (v) =>
                                 apply(() => GlassSettings.topHaze = v),
                           ),
+                          _StepperRow(
+                            label: '状态栏底色',
+                            value: (GlassSettings.topHazeOpacity * 100).round(),
+                            min: 0,
+                            max: 100,
+                            unit: '%',
+                            onChanged: (v) => apply(
+                              () => GlassSettings.topHazeOpacity = v / 100,
+                            ),
+                          ),
                           _SwitchRow(
                             label: '深度增强',
                             note: '沿法线再推一次，边缘更厚',

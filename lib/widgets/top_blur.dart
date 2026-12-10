@@ -1,7 +1,9 @@
-/// The white top edge: the live page is blurred by the GPU right where it sits,
-/// hardest at the status bar and softer where the white fades out. The filter
-/// samples the same frame's layer tree through `BackdropFilter`; nothing is
-/// copied to a bitmap and sampled later, so the blur follows every scroll frame.
+/// The dark top edge: the page behind it is frosted at one even strength — the
+/// strip reads as a single pane of glass, not as something that thins out
+/// downwards — and a black scrim seats the clock on it. The filter samples the
+/// same frame's layer tree through `BackdropFilter`, so it follows every scroll
+/// frame. Both the frost and the scrim dissolve over the block's foot, which is
+/// what keeps the pane from ending on a rectangle's edge.
 library;
 
 import 'dart:ui' as ui;
@@ -14,20 +16,29 @@ class TopBlur extends StatefulWidget {
   const TopBlur({
     super.key,
     required this.height,
-    required this.dark,
+    this.dark = false,
     this.haze = true,
     this.blur = true,
+    this.opacity = 1,
   });
 
-  final double height;
+  /// Kept so the pages that pass it can stay identical; the scrim is black in
+  /// both themes now, so it no longer changes anything.
   final bool dark;
 
-  /// The white (or black) wash itself.
+  /// The block's height, measured from the screen's top to just under the
+  /// capsule, where both the frost and the scrim have dissolved.
+  final double height;
+
+  /// The black scrim itself. It is black in both themes: it is there to seat
+  /// white text on the top edge, not to follow the page's colour.
   final bool haze;
 
-  /// The frosted pass on the strip. It is the one thing here that is not just
-  /// paint: with it off the status bar sits on the covers untouched and the top
-  /// bar reads them through its own lens only.
+  /// How strong that scrim is, 0…1. 0 leaves the clock straight on the cover.
+  final double opacity;
+
+  /// The frosted pane. With it off the top reads the covers untouched, and only
+  /// the glass of the capsule itself blurs them.
   final bool blur;
 
   @override
@@ -49,7 +60,8 @@ class _TopBlurState extends State<TopBlur> {
   }
 
   void _ensure(double dpr) {
-    if (_filter != null && _builtHeight == widget.height && _builtDpr == dpr) {
+    final height = widget.height + _overflow;
+    if (_filter != null && _builtHeight == height && _builtDpr == dpr) {
       return;
     }
     for (final shader in _shaders) {
@@ -58,12 +70,12 @@ class _TopBlurState extends State<TopBlur> {
     _shaders.clear();
     final horizontal = GlassShaders.blurShader(
       dpr: dpr,
-      height: widget.height,
+      height: height,
       horizontal: true,
     );
     final vertical = GlassShaders.blurShader(
       dpr: dpr,
-      height: widget.height,
+      height: height,
       horizontal: false,
     );
     if (horizontal == null || vertical == null) {
@@ -76,9 +88,16 @@ class _TopBlurState extends State<TopBlur> {
         outer: ui.ImageFilter.shader(vertical),
       );
     }
-    _builtHeight = widget.height;
+    _builtHeight = height;
     _builtDpr = dpr;
   }
+
+  /// The pane starts exactly at the window's top edge: that row is the blur's
+  /// peak, and the gaussian is clamped there like any edge of a frosted pane.
+  static const double _overflow = 0;
+
+  /// The scrim's alpha at the very top, before the dial.
+  static const double _peak = 0.72;
 
   @override
   Widget build(BuildContext context) {
@@ -86,6 +105,8 @@ class _TopBlurState extends State<TopBlur> {
     final dpr = MediaQuery.devicePixelRatioOf(context);
     if (widget.blur) _ensure(dpr);
     final filter = widget.blur ? _filter : null;
+    final k = widget.opacity.clamp(0.0, 1.0);
+
     return IgnorePointer(
       child: SizedBox(
         height: widget.height,
@@ -94,32 +115,34 @@ class _TopBlurState extends State<TopBlur> {
           fit: StackFit.expand,
           children: <Widget>[
             if (filter != null)
-              ClipRect(
-                child: BackdropFilter(
-                  filter: filter,
-                  child: const ColoredBox(color: Color(0x00000000)),
+              Positioned(
+                left: 0,
+                right: 0,
+                top: -_overflow,
+                height: widget.height + _overflow,
+                child: ClipRect(
+                  child: BackdropFilter(
+                    filter: filter,
+                    child: const ColoredBox(color: Color(0x00000000)),
+                  ),
                 ),
               ),
-            if (widget.haze)
+            if (widget.haze && _peak * k > 0)
               DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: widget.dark
-                        ? const <Color>[
-                            Color(0xCC0D0D0F), // 0.80
-                            Color(0x990D0D0F), // 0.60
-                            Color(0x330D0D0F), // 0.20
-                            Color(0x000D0D0F), // 0
-                          ]
-                        : const <Color>[
-                            Color(0xB3FFFFFF), // 0.70
-                            Color(0x6BFFFFFF), // 0.42
-                            Color(0x24FFFFFF), // 0.14
-                            Color(0x00FFFFFF), // 0
-                          ],
-                    stops: const <double>[0, 0.50, 0.78, 1],
+                    // A shade that really does fall from the top: strongest in
+                    // the status row so the clock always has a bed, easing out
+                    // and reaching nothing where the frost does.
+                    colors: <Color>[
+                      _black(_peak * k),
+                      _black(_peak * k * 0.74),
+                      _black(_peak * k * 0.34),
+                      _black(0),
+                    ],
+                    stops: const <double>[0, 0.42, 0.76, 1],
                   ),
                 ),
               ),
@@ -128,4 +151,7 @@ class _TopBlurState extends State<TopBlur> {
       ),
     );
   }
+
+  static Color _black(double alpha) =>
+      Color(0xFF000000).withValues(alpha: alpha.clamp(0.0, 1.0));
 }

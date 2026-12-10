@@ -29,6 +29,9 @@ class GlassSettings {
   static const bool defaultTopHaze = true;
   // The frosted pass behind the status bar, before the wash.
   static const bool defaultTopBlur = true;
+  // How strong that wash is. 1 is the reference; the strip has its own dial
+  // because it sits over the covers while the capsule sits over the page.
+  static const double defaultTopHazeOpacity = 1;
 
   static double corner = defaultCorner;
   static double blur = defaultBlur;
@@ -44,6 +47,7 @@ class GlassSettings {
   static bool depth = defaultDepth;
   static bool topHaze = defaultTopHaze;
   static bool topBlur = defaultTopBlur;
+  static double topHazeOpacity = defaultTopHazeOpacity;
 
   /// Bumped whenever a value changes so the capsule rebuilds its shader.
   static int revision = 0;
@@ -62,6 +66,7 @@ class GlassSettings {
   static const String _kDepth = 'mygo.glass.depth';
   static const String _kTopHaze = 'mygo.glass.haze';
   static const String _kTopBlur = 'mygo.glass.topblur';
+  static const String _kTopHazeOpacity = 'mygo.glass.hazeopacity';
   static const String _kRevision = 'mygo.glass.rev';
   static const int _revision = 5;
 
@@ -96,6 +101,11 @@ class GlassSettings {
     topHaze = savedHaze is bool ? savedHaze : defaultTopHaze;
     final savedTopBlur = p.get(_kTopBlur);
     topBlur = savedTopBlur is bool ? savedTopBlur : defaultTopBlur;
+    topHazeOpacity = _readDouble(
+      p,
+      _kTopHazeOpacity,
+      defaultTopHazeOpacity,
+    ).clamp(0.0, 1.0);
 
     if ((p.getInt(_kRevision) ?? 0) != _revision) {
       // Under about half opacity there is no plate left, only the backdrop
@@ -123,6 +133,7 @@ class GlassSettings {
     depth = defaultDepth;
     topHaze = defaultTopHaze;
     topBlur = defaultTopBlur;
+    topHazeOpacity = defaultTopHazeOpacity;
     revision++;
   }
 
@@ -144,6 +155,7 @@ class GlassSettings {
     await p.setBool(_kDepth, depth);
     await p.setBool(_kTopHaze, topHaze);
     await p.setBool(_kTopBlur, topBlur);
+    await p.setDouble(_kTopHazeOpacity, topHazeOpacity);
     await p.setInt(_kRevision, _revision);
   }
 }

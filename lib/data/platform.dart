@@ -14,6 +14,21 @@ class PlatformBridge {
   /// at any point, including while the app is already running.
   static void Function(String path)? onOpenFile;
 
+  /// The status bar's height in dp, read from the phone before the strip was
+  /// hidden. Hiding it would zero the window inset, and every page lays itself
+  /// out from that inset, so the number is remembered and put back: fullscreen
+  /// changes what is drawn up there, not where anything sits.
+  static double? statusBarHeight;
+
+  static Future<void> loadStatusBarHeight() async {
+    try {
+      final value = await _channel.invokeMethod<double>('statusBarHeight');
+      if (value != null && value > 8) statusBarHeight = value;
+    } catch (_) {
+      // Leave it null; the layout falls back to its own floor.
+    }
+  }
+
   static void install() {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'openFile') {
@@ -101,5 +116,21 @@ class PlatformBridge {
   /// already has a sound and no frame pays for the file.
   static void prepareTapSound() {
     _channel.invokeMethod<void>('prepareTapSound').then((_) {}, onError: (_) {});
+  }
+
+  /// The phone's charge, for the strip the app draws instead of the system's
+  /// status bar: `(level, charging)`, level 0…100, or null when the platform
+  /// cannot answer.
+  static Future<(int, bool)?> battery() async {
+    try {
+      final value = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'battery',
+      );
+      final level = value?['level'];
+      if (level is! int || level < 0) return null;
+      return (level, value?['charging'] == true);
+    } catch (_) {
+      return null;
+    }
   }
 }

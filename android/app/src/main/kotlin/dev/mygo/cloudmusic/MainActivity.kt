@@ -2,11 +2,17 @@ package dev.mygo.cloudmusic
 
 import android.Manifest
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import dev.mygo.cloudmusic.audio.AudioBridge
 import dev.mygo.cloudmusic.audio.GameSounds
 import io.flutter.embedding.android.FlutterActivity
@@ -34,6 +40,9 @@ class MainActivity : FlutterActivity() {
     private var pendingOpen: String? = null
     private var pendingPick: MethodChannel.Result? = null
 
+    /** The status bar's height before it was hidden, handed to Dart. */
+    private var cachedStatusBar = 44.0
+
     companion object {
         private const val PICK_AUDIO = 0x51
     }
@@ -42,12 +51,47 @@ class MainActivity : FlutterActivity() {
         // Capture the launch intent before super.onCreate spins up the engine.
         pendingOpen = intent?.let { openedUri(it) }
         super.onCreate(savedInstanceState)
+        // Remember the row before it goes: Dart keeps laying the pages out from
+        // this inset, so taking the bar away does not move anything.
+        cachedStatusBar = statusBarHeightDp()
+        // The top of the app carries its own clock and one battery cell, so the
+        // system strip is taken away instead of printing a second set of icons
+        // over it. A swipe from the top still brings it back for a moment.
+        hideSystemBars()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0x52)
         }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Anything that puts the bar back (a style call, a dialog) is undone as
+        // soon as the window is ours again.
+        if (hasFocus) hideSystemBars()
+    }
+
+    private fun hideSystemBars() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.statusBars())
+            systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    /** `status_bar_height` is the number the system itself used, in dp. */
+    private fun statusBarHeightDp(): Double {
+        val res = resources
+        val id = res.getIdentifier("status_bar_height", "dimen", "android")
+        val px = if (id > 0) res.getDimensionPixelSize(id) else 0
+        val density = res.displayMetrics.density.toDouble()
+        if (px > 0) return px.toDouble() / density
+        val insets = ViewCompat.getRootWindowInsets(window.decorView)
+        val top = insets?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0
+        return if (top > 0) top.toDouble() / density else 44.0
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -160,6 +204,28 @@ class MainActivity : FlutterActivity() {
                 }
 
                 "legacySession" -> result.success(legacySession())
+
+                "statusBarHeight" -> result.success(cachedStatusBar)
+
+                "battery" -> {
+                    // Polled once a minute by the strip; the sticky broadcast
+                    // carries the current charge without registering anything.
+                    val status = registerReceiver(
+                        null,
+                        IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+                    )
+                    val level = status?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                    val scale = status?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+                    val state = status?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+                    val charging = state == BatteryManager.BATTERY_STATUS_CHARGING ||
+                        state == BatteryManager.BATTERY_STATUS_FULL
+                    result.success(
+                        mapOf(
+                            "level" to if (level >= 0 && scale > 0) level * 100 / scale else -1,
+                            "charging" to charging,
+                        )
+                    )
+                }
 
                 "legacyQuality" -> {
                     val prefs = getSharedPreferences("mygo_settings", MODE_PRIVATE)

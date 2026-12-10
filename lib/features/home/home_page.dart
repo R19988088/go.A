@@ -16,6 +16,7 @@ import '../../theme/tokens.dart';
 import '../../widgets/app_menu.dart';
 import '../../widgets/glass_lens.dart';
 import '../../widgets/glyphs.dart';
+import '../../widgets/status_strip.dart';
 import '../../widgets/top_blur.dart';
 import '../charts/charts_page.dart';
 import '../fm/fm_page.dart';
@@ -99,10 +100,11 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    // The system strip is hidden, and [main] puts its inset back before any page
+    // builds, so this is the same number it always was: nothing moves.
     final top = MediaQuery.paddingOf(context).top;
     final screen = MediaQuery.sizeOf(context);
     final contentTop = top + 58;
-    final blurHeight = top + 76;
 
     // The capsule is the player bar's material at a smaller size: both are the
     // same [GlassLens], so it needs the same screen-space rectangle the bar
@@ -147,18 +149,26 @@ class _HomePageState extends State<HomePage> {
           child: SizedBox.expand(child: _body(contentTop)),
         ),
 
-        // The white (or black) top edge: content melts into it as it scrolls
-        // underneath. It is a slab under the glass, though, and a bright slab
-        // under a dark plate reads grey, so both the frosted pass and the wash
-        // are switches in settings.
+        // One pane from the screen's top to just under the capsule: frosted at
+        // an even strength, shaded by a black scrim, both gone by the foot.
         Align(
           alignment: Alignment.topCenter,
           child: TopBlur(
-            height: blurHeight,
-            dark: widget.dark,
+            height: top + 4 + barHeight + 26,
             haze: GlassSettings.topHaze,
             blur: GlassSettings.topBlur,
+            opacity: GlassSettings.topHazeOpacity,
           ),
+        ),
+
+        // The row the system strip used to occupy: the time on the left, one
+        // battery cell on the right. Nothing else — no operator, no icons.
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          height: top,
+          child: StatusStrip(height: top, dark: widget.dark),
         ),
 
         Positioned(
