@@ -32,6 +32,15 @@ class GlassSettings {
   // How strong that wash is. 1 is the reference; the strip has its own dial
   // because it sits over the covers while the capsule sits over the page.
   static const double defaultTopHazeOpacity = 1;
+  // The screen-edge pane: the blank page-colour ring, the inset page and the
+  // refracting band along the rim. It is the heaviest thing the app draws — one
+  // full-screen backdrop pass — so it gets a switch of its own rather than
+  // being tied to the capsule's dials.
+  static const bool defaultEdge = true;
+  // How far the rim band pulls its samples inward, as a percentage of the
+  // widest pull that cannot fold the band onto itself (half the band). 0 is a
+  // flat bevel — the band is still there, it just stops bending.
+  static const double defaultEdgePull = 86;
 
   static double corner = defaultCorner;
   static double blur = defaultBlur;
@@ -48,6 +57,8 @@ class GlassSettings {
   static bool topHaze = defaultTopHaze;
   static bool topBlur = defaultTopBlur;
   static double topHazeOpacity = defaultTopHazeOpacity;
+  static bool edge = defaultEdge;
+  static double edgePull = defaultEdgePull;
 
   /// Bumped whenever a value changes so the capsule rebuilds its shader.
   static int revision = 0;
@@ -67,14 +78,12 @@ class GlassSettings {
   static const String _kTopHaze = 'mygo.glass.haze';
   static const String _kTopBlur = 'mygo.glass.topblur';
   static const String _kTopHazeOpacity = 'mygo.glass.hazeopacity';
+  static const String _kEdge = 'mygo.glass.edge';
+  static const String _kEdgePull = 'mygo.glass.edgepull';
   static const String _kRevision = 'mygo.glass.rev';
   static const int _revision = 5;
 
-  static double _readDouble(
-    SharedPreferences p,
-    String key,
-    double fallback,
-  ) {
+  static double _readDouble(SharedPreferences p, String key, double fallback) {
     final value = p.get(key);
     return value is num ? value.toDouble() : fallback;
   }
@@ -106,6 +115,9 @@ class GlassSettings {
       _kTopHazeOpacity,
       defaultTopHazeOpacity,
     ).clamp(0.0, 1.0);
+    final savedEdge = p.get(_kEdge);
+    edge = savedEdge is bool ? savedEdge : defaultEdge;
+    edgePull = _readDouble(p, _kEdgePull, defaultEdgePull).clamp(0.0, 100.0);
 
     if ((p.getInt(_kRevision) ?? 0) != _revision) {
       // Under about half opacity there is no plate left, only the backdrop
@@ -134,6 +146,8 @@ class GlassSettings {
     topHaze = defaultTopHaze;
     topBlur = defaultTopBlur;
     topHazeOpacity = defaultTopHazeOpacity;
+    edge = defaultEdge;
+    edgePull = defaultEdgePull;
     revision++;
   }
 
@@ -156,6 +170,8 @@ class GlassSettings {
     await p.setBool(_kTopHaze, topHaze);
     await p.setBool(_kTopBlur, topBlur);
     await p.setDouble(_kTopHazeOpacity, topHazeOpacity);
+    await p.setBool(_kEdge, edge);
+    await p.setDouble(_kEdgePull, edgePull);
     await p.setInt(_kRevision, _revision);
   }
 }

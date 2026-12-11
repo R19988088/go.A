@@ -8,6 +8,7 @@ import 'dart:math';
 import 'package:flutter/widgets.dart';
 
 import '../../data/api.dart';
+import '../../data/appearance.dart';
 import '../../data/cache.dart';
 import '../../data/models.dart';
 import '../../theme/tokens.dart';
@@ -137,17 +138,22 @@ class _CollectionPageState extends State<CollectionPage> {
         ),
         Align(
           alignment: Alignment.topCenter,
-          child: TopBlur(height: headTop + 30, dark: Tok.dark),
+          child: TopBlur(
+            height: headTop + 30,
+            dark: Tok.dark,
+            // The frost and the scrim are the theme's dial, not this page's
+            // own decision: turning them off in the appearance sheet has to
+            // clear this header too.
+            haze: GlassSettings.topHaze,
+            blur: GlassSettings.topBlur,
+            opacity: GlassSettings.topHazeOpacity,
+          ),
         ),
         Align(
           alignment: Alignment.topCenter,
           child: Padding(
             padding: EdgeInsets.only(top: top),
-            child: NavBar(
-              title: widget.item.name,
-              onBack: widget.onBack,
-              onMenu: widget.onMenu,
-            ),
+            child: NavBar(title: widget.item.name, onBack: widget.onBack),
           ),
         ),
       ],

@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import '../../data/appearance.dart';
 import '../../data/cache.dart';
 import '../../data/models.dart';
 import '../../theme/tokens.dart';
@@ -139,13 +140,19 @@ class SongPage extends StatelessWidget {
         ),
         Align(
           alignment: Alignment.topCenter,
-          child: TopBlur(height: headTop + 30, dark: Tok.dark),
+          child: TopBlur(
+            height: headTop + 30,
+            dark: Tok.dark,
+            haze: GlassSettings.topHaze,
+            blur: GlassSettings.topBlur,
+            opacity: GlassSettings.topHazeOpacity,
+          ),
         ),
         Align(
           alignment: Alignment.topCenter,
           child: Padding(
             padding: EdgeInsets.only(top: top),
-            child: NavBar(title: track.name, onBack: onBack, onMenu: onMenu),
+            child: NavBar(title: track.name, onBack: onBack),
           ),
         ),
       ],

@@ -73,6 +73,9 @@ Future<void> main() async {
   runApp(
     WidgetsApp(
       color: Tok.bg,
+      // The sash sits over the top-right corner, on top of the glass rim and the
+      // tab bar: it is a build artifact, not part of the app.
+      debugShowCheckedModeBanner: false,
       pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
         settings: settings,
         transitionDuration: Duration.zero,

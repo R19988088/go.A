@@ -178,64 +178,68 @@ class _MenuCard extends StatelessWidget {
                       child: Text('浏览', style: tokText(10.5, color: Tok.faint)),
                     ),
                   ),
-            _MenuRow(
-              leading: GlyphSparkle(size: 18, color: Tok.ink),
-              label: '为你推荐',
-              trailing: mode == HomeMode.recommend
-                  ? const GlyphCheck()
-                  : const SizedBox.shrink(),
-              onTap: () => _pick(context, HomeMode.recommend),
-            ),
-            _MenuRow(
-              leading: GlyphRadio(size: 18, color: Tok.ink),
-              label: '私人 FM',
-              trailing: mode == HomeMode.fm
-                  ? const GlyphCheck()
-                  : const SizedBox.shrink(),
-              onTap: () => _pick(context, HomeMode.fm),
-            ),
-            _MenuRow(
-              leading: GlyphCharts(size: 18, color: Tok.ink),
-              label: '排行榜',
-              trailing: mode == HomeMode.charts
-                  ? const GlyphCheck()
-                  : const SizedBox.shrink(),
-              onTap: () => _pick(context, HomeMode.charts),
-            ),
-            _MenuRow(
-              leading: GlyphLibrary(size: 18, color: Tok.ink),
-              label: '资料库',
-              trailing: mode == HomeMode.library
-                  ? const GlyphCheck()
-                  : const SizedBox.shrink(),
-              onTap: () => _pick(context, HomeMode.library),
-            ),
-            Container(height: 0.7, color: _hairline),
-            _MenuRow(
-              leading: _SunMoon(dark: dark),
-              label: dark ? '深色模式' : '浅色模式',
-              trailing: _MiniSwitch(value: !dark),
-              onTap: onTheme,
-            ),
-            if (onGameMode != null) ...<Widget>[
-              Container(height: 0.7, color: _hairline),
-              _MenuRow(
-                leading: GlyphGamepad(size: 18, color: Tok.ink),
-                label: '游戏模式',
-                trailing: _MiniSwitch(value: gameMode),
-                onTap: onGameMode!,
-              ),
-            ],
-            Container(height: 0.7, color: _hairline),
-            _MenuRow(
-              leading: const _SlidersIcon(),
-              label: '设置',
-              trailing: Text(
-                '›',
-                style: tokText(20, color: Tok.faint, weight: FontWeight.w400),
-              ),
-              onTap: onSettings,
-            ),
+                  _MenuRow(
+                    leading: GlyphSparkle(size: 18, color: Tok.ink),
+                    label: '为你推荐',
+                    trailing: mode == HomeMode.recommend
+                        ? const GlyphCheck()
+                        : const SizedBox.shrink(),
+                    onTap: () => _pick(context, HomeMode.recommend),
+                  ),
+                  _MenuRow(
+                    leading: GlyphRadio(size: 18, color: Tok.ink),
+                    label: '私人 FM',
+                    trailing: mode == HomeMode.fm
+                        ? const GlyphCheck()
+                        : const SizedBox.shrink(),
+                    onTap: () => _pick(context, HomeMode.fm),
+                  ),
+                  _MenuRow(
+                    leading: GlyphCharts(size: 18, color: Tok.ink),
+                    label: '排行榜',
+                    trailing: mode == HomeMode.charts
+                        ? const GlyphCheck()
+                        : const SizedBox.shrink(),
+                    onTap: () => _pick(context, HomeMode.charts),
+                  ),
+                  _MenuRow(
+                    leading: GlyphLibrary(size: 18, color: Tok.ink),
+                    label: '资料库',
+                    trailing: mode == HomeMode.library
+                        ? const GlyphCheck()
+                        : const SizedBox.shrink(),
+                    onTap: () => _pick(context, HomeMode.library),
+                  ),
+                  Container(height: 0.7, color: _hairline),
+                  _MenuRow(
+                    leading: _SunMoon(dark: dark),
+                    label: dark ? '深色模式' : '浅色模式',
+                    trailing: _MiniSwitch(value: !dark),
+                    onTap: onTheme,
+                  ),
+                  if (onGameMode != null) ...<Widget>[
+                    Container(height: 0.7, color: _hairline),
+                    _MenuRow(
+                      leading: GlyphGamepad(size: 18, color: Tok.ink),
+                      label: '游戏模式',
+                      trailing: _MiniSwitch(value: gameMode),
+                      onTap: onGameMode!,
+                    ),
+                  ],
+                  Container(height: 0.7, color: _hairline),
+                  _MenuRow(
+                    leading: const _SlidersIcon(),
+                    label: '设置',
+                    trailing: Text(
+                      '›',
+                      style: tokText(
+                        20,
+                        color: Tok.faint,
+                        weight: FontWeight.w400,
+                      ),
+                    ),
+                    onTap: onSettings,
+                  ),
                 ],
               ),
             ),
@@ -612,6 +616,23 @@ Future<void> showSettings(
                                 apply(() => GlassSettings.rim = v / 100),
                           ),
                           const SizedBox(height: 2),
+                          _SwitchRow(
+                            label: '边缘折射',
+                            note: '整屏四周那圈液态玻璃，关掉就是满屏不留边',
+                            value: GlassSettings.edge,
+                            onChanged: (v) =>
+                                apply(() => GlassSettings.edge = v),
+                          ),
+                          _StepperRow(
+                            label: '边缘折射强度',
+                            value: GlassSettings.edgePull.round(),
+                            min: 0,
+                            max: 100,
+                            unit: '%',
+                            onChanged: (v) => apply(
+                              () => GlassSettings.edgePull = v.toDouble(),
+                            ),
+                          ),
                           _SwitchRow(
                             label: '顶部模糊',
                             note: '状态栏下那层磨砂，关掉就是清透的玻璃',

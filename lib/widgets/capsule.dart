@@ -88,10 +88,7 @@ class _CapsuleContent extends StatelessWidget {
           // Right inset = the air the 42 dp play button already has above and
           // below it, so the circle sits the same distance from the rim on all
           // three sides instead of hugging the end.
-          padding: EdgeInsetsDirectional.only(
-            start: 8,
-            end: (height - 42) / 2,
-          ),
+          padding: EdgeInsetsDirectional.only(start: 8, end: (height - 42) / 2),
           child: Stack(
             alignment: Alignment.center,
             children: <Widget>[
@@ -135,12 +132,13 @@ class _CapsuleContent extends StatelessWidget {
                   ),
                 ),
               ),
-              // Equal 54/55 dp insets put the whole text block on the geometric
-              // centre of the bar, not the centre of the gap left between the
-              // cover and the play button.
+              // The two insets end up 62 dp from the bar's rim on both sides:
+              // 8 + 54 at the cover, and 12 + 50 at the play button. Equal totals
+              // put the whole text block on the geometric centre of the bar, not
+              // the centre of the gap left between the cover and the button.
               Positioned.fill(
                 left: 54,
-                right: 55,
+                right: 50,
                 child: Center(
                   // The whole title block is a single tap target: it goes
                   // straight to what is playing as a list (level three). A
@@ -163,19 +161,20 @@ class _CapsuleContent extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
-                            style: tokText(
-                              13.5,
-                              weight: FontWeight.w600,
-                              color: const Color(0xFFFFFFFF),
-                            ).copyWith(
-                              shadows: const <Shadow>[
-                                Shadow(
-                                  color: Color(0x99000000),
-                                  blurRadius: 8,
-                                  offset: Offset(0, 2),
+                            style:
+                                tokText(
+                                  13.5,
+                                  weight: FontWeight.w600,
+                                  color: const Color(0xFFFFFFFF),
+                                ).copyWith(
+                                  shadows: const <Shadow>[
+                                    Shadow(
+                                      color: Color(0x99000000),
+                                      blurRadius: 8,
+                                      offset: Offset(0, 2),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
                           ),
                           const SizedBox(height: 1),
                           Row(
@@ -187,18 +186,19 @@ class _CapsuleContent extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   textAlign: TextAlign.center,
-                                  style: tokText(
-                                    10.5,
-                                    color: const Color(0xCCFFFFFF),
-                                  ).copyWith(
-                                    shadows: const <Shadow>[
-                                      Shadow(
-                                        color: Color(0x80000000),
-                                        blurRadius: 6,
-                                        offset: Offset(0, 1),
+                                  style:
+                                      tokText(
+                                        10.5,
+                                        color: const Color(0xCCFFFFFF),
+                                      ).copyWith(
+                                        shadows: const <Shadow>[
+                                          Shadow(
+                                            color: Color(0x80000000),
+                                            blurRadius: 6,
+                                            offset: Offset(0, 1),
+                                          ),
+                                        ],
                                       ),
-                                    ],
-                                  ),
                                 ),
                               ),
                               if (number.isNotEmpty) ...<Widget>[

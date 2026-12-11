@@ -14,6 +14,7 @@ import '../../data/session.dart';
 import '../../data/shelf.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/app_menu.dart';
+import '../../widgets/edge_glass.dart';
 import '../../widgets/glass_lens.dart';
 import '../../widgets/glyphs.dart';
 import '../../widgets/status_strip.dart';
@@ -114,10 +115,17 @@ class _HomePageState extends State<HomePage> {
     const barGap = 4.0;
     const dots = 46.0;
     const barHeight = 46.0;
+    // `MediaQuery` still reports the whole screen, but this page is inset from
+    // it by the glass edge. Ending the row at the screen instead of the page
+    // made the capsule and its menu button run past the right rim, which reads
+    // as the whole strip sitting to the right. Equal insets both sides keep the
+    // menu bead the same 12 dp from the page edge the capsule is.
+    final pageWidth =
+        screen.width - (GlassSettings.edge ? EdgeGlass.inset * 2 : 0);
     final bar = Rect.fromLTWH(
       barLeft,
       top + 4,
-      screen.width - barLeft - barGap * 2 - dots,
+      pageWidth - barLeft * 2 - barGap - dots,
       barHeight,
     );
     final dotsRect = Rect.fromLTWH(
@@ -215,14 +223,14 @@ class _HomePageState extends State<HomePage> {
                 child: GlassLens(
                   rect: dotsRect,
                   radius: dots / 2,
-                  bevel: dots,
+                  bevel: GlassLens.beadBevel,
                   shadow: false,
                   child: const Center(
                     child: GlyphMore(color: Color(0xF2FFFFFF)),
                   ),
                 ),
               ),
-              const SizedBox(width: barGap),
+              const SizedBox(width: barLeft),
             ],
           ),
         ),
@@ -341,10 +349,7 @@ class _TopCapsule extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 3),
-                  GlyphChevronDown(
-                    size: 11,
-                    color: const Color(0xB3FFFFFF),
-                  ),
+                  GlyphChevronDown(size: 11, color: const Color(0xB3FFFFFF)),
                 ],
               ),
             ),
@@ -386,6 +391,10 @@ class _Segment extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The selected tab sinks into the glass as a dark plate. It used to be a
+    // lit one — 18% white plus a white hairline — which read as a faint glow
+    // on an already light bar and left the chosen tab hard to find.
+    final fill = Tok.dark ? const Color(0x33FFFFFF) : const Color(0xE6141416);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -394,11 +403,8 @@ class _Segment extends StatelessWidget {
         margin: const EdgeInsets.symmetric(vertical: 7, horizontal: 1.5),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? const Color(0x2EFFFFFF) : const Color(0x00000000),
+          color: selected ? fill : const Color(0x00000000),
           borderRadius: BorderRadius.circular(16),
-          border: selected
-              ? Border.all(color: const Color(0x3DFFFFFF), width: 0.8)
-              : null,
         ),
         child: Text(
           label,

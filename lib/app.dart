@@ -31,6 +31,7 @@ import 'game/game_page.dart';
 import 'theme/tokens.dart';
 import 'widgets/app_menu.dart';
 import 'widgets/capsule.dart';
+import 'widgets/edge_glass.dart';
 import 'widgets/game_orb.dart';
 
 class MyGoApp extends StatefulWidget {
@@ -393,44 +394,46 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
     if (Tok.dark != dark) Tok.apply(dark);
     final showMain = _account != null || _guest;
     final intercept = _player.sheet || _stack.isNotEmpty || _game;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: (_player.sheet || _game || dark) ? _lightIcons : _darkIcons,
-      child: PopScope(
-        canPop: !intercept,
-        onPopInvokedWithResult: (didPop, result) {
-          if (!didPop) _back();
-        },
-        child: Stack(
-          fit: StackFit.expand,
-          children: <Widget>[
-            ColoredBox(color: Tok.bg, child: _shell(showMain, dark)),
-            // One bar for the whole app, pinned to the bottom: level three
-            // shows the same capsule as the library instead of a transport
-            // row of its own. In game mode the bar makes room for its button.
-            if (showMain && !_player.sheet && !_game) _bottomBar(),
-            if (_player.sheet)
-              Positioned.fill(
-                child: _player.sheetLyrics
-                    ? LyricsSheet(
-                        player: _player,
-                        onClose: () => _setSheet(false),
-                      )
-                    : PlayerSheet(
-                        player: _player,
-                        onClose: () => _setSheet(false),
-                      ),
-              ),
-            if (_game)
-              Positioned.fill(
-                child: GamePage(
-                  player: _player,
-                  track: _player.track,
-                  api: widget.api,
-                  onsets: widget.onsets,
-                  onClose: _closeGame,
+    return EdgeGlass(
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: (_player.sheet || _game || dark) ? _lightIcons : _darkIcons,
+        child: PopScope(
+          canPop: !intercept,
+          onPopInvokedWithResult: (didPop, result) {
+            if (!didPop) _back();
+          },
+          child: Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              ColoredBox(color: Tok.bg, child: _shell(showMain, dark)),
+              // One bar for the whole app, pinned to the bottom: level three
+              // shows the same capsule as the library instead of a transport
+              // row of its own. In game mode the bar makes room for its button.
+              if (showMain && !_player.sheet && !_game) _bottomBar(),
+              if (_player.sheet)
+                Positioned.fill(
+                  child: _player.sheetLyrics
+                      ? LyricsSheet(
+                          player: _player,
+                          onClose: () => _setSheet(false),
+                        )
+                      : PlayerSheet(
+                          player: _player,
+                          onClose: () => _setSheet(false),
+                        ),
                 ),
-              ),
-          ],
+              if (_game)
+                Positioned.fill(
+                  child: GamePage(
+                    player: _player,
+                    track: _player.track,
+                    api: widget.api,
+                    onsets: widget.onsets,
+                    onClose: _closeGame,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -438,16 +441,23 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
 
   /// The capsule plus, in game mode, its gamepad button: the bar shrinks by
   /// exactly the button's width and gap so nothing else on screen moves.
+  ///
+  /// The numbers are the page's, not the screen's: [EdgeGlass] lays the page out
+  /// five dp in from every edge, and this state's context sits above it, so the
+  /// screen has to lose that margin here or the bar hangs five dp too far right
+  /// and nearly touches the ring.
   Widget _bottomBar() {
     const height = 66.0;
     const orb = 48.0;
     const gap = 10.0;
+    final edge = GlassSettings.edge ? EdgeGlass.inset : 0.0;
     final bottom = MediaQuery.paddingOf(context).bottom;
     final screen = MediaQuery.sizeOf(context);
+    final page = Size(screen.width - edge * 2, screen.height - edge * 2);
     final extra = _gameMode ? orb + gap : 0.0;
     final barLeft = 12.0;
-    final barWidth = screen.width - 24 - extra;
-    final top = screen.height - bottom - 14 - height;
+    final barWidth = page.width - 24 - extra;
+    final top = page.height - bottom - 14 - height;
     final bar = ui.Rect.fromLTWH(barLeft, top, barWidth, height);
     final orbRect = ui.Rect.fromLTWH(
       bar.left + bar.width + gap,

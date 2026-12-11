@@ -43,3 +43,4 @@ flutter:
   shaders:
     - shaders/progressive_blur.frag
     - shaders/glass_refraction.frag
+    - shaders/edge_refraction.frag

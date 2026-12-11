@@ -23,6 +23,7 @@ class GlassLens extends StatefulWidget {
     this.tint,
     this.glow = 1,
     this.shadow = true,
+    this.chroma,
   });
 
   /// The surface in screen coordinates, logical pixels. The shader samples in
@@ -36,9 +37,25 @@ class GlassLens extends StatefulWidget {
   /// a smaller height for a round button so the rim is not wider than the face.
   final double bevel;
 
+  /// The bevel a 46 dp round face wears, and the only number either round
+  /// button reads — the home menu button and the page's back button both take
+  /// it from here, so the two can never drift apart. The reference's own lens
+  /// is `lens(24, 24)`: a bevel of half the diameter. Handing a 46 dp face a
+  /// bevel of its whole diameter puts both the band and the pull out of all
+  /// proportion — the rim reads the far side of the face and the bead shows a
+  /// straight seam across its middle wherever an edge passes behind it.
+  static const double beadBevel = 24;
+
   final Color? tint;
   final double glow;
   final bool shadow;
+
+  /// The spectral split, when a face is too small for the dial. The reference
+  /// scales it by the face's own area — `p.x * p.y / (half.x * half.y)` — so a
+  /// 46 dp bead reaches the full 0.3 at its diagonals while the 377 dp bar
+  /// reaches 0.01. Seven taps spread across that much of a small pull stop
+  /// being a fringe and become wedges, which is why a bead reads `0` here.
+  final double? chroma;
 
   @override
   State<GlassLens> createState() => _GlassLensState();
@@ -65,6 +82,7 @@ class _GlassLensState extends State<GlassLens> {
       '${GlassSettings.height}',
       '${GlassSettings.amount}',
       '${GlassSettings.chroma}',
+      '${widget.chroma}',
       '${GlassSettings.saturation}',
       '${GlassSettings.brightness}',
       '${GlassSettings.depth}',
@@ -83,7 +101,7 @@ class _GlassLensState extends State<GlassLens> {
       dpr: dpr,
       height: GlassSettings.height * widget.bevel,
       amount: GlassSettings.amount * widget.bevel,
-      chroma: GlassSettings.chroma,
+      chroma: widget.chroma ?? GlassSettings.chroma,
       saturation: GlassSettings.saturation,
       brightness: GlassSettings.brightness,
       depth: GlassSettings.depth ? 1 : 0,
@@ -198,9 +216,7 @@ class _GlassLensState extends State<GlassLens> {
             // A fine 10% black rim above the glass, not a configurable dial.
             Positioned.fill(
               child: IgnorePointer(
-                child: CustomPaint(
-                  painter: _BarOutlinePainter(radius: radius),
-                ),
+                child: CustomPaint(painter: _BarOutlinePainter(radius: radius)),
               ),
             ),
           ],

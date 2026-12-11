@@ -10,12 +10,50 @@ import 'dart:ui' as ui;
 class GlassShaders {
   static ui.FragmentProgram? blur;
   static ui.FragmentProgram? refraction;
+  static ui.FragmentProgram? edge;
 
   static Future<void> load() async {
     blur = await ui.FragmentProgram.fromAsset('shaders/progressive_blur.frag');
     refraction = await ui.FragmentProgram.fromAsset(
       'shaders/glass_refraction.frag',
     );
+    edge = await ui.FragmentProgram.fromAsset('shaders/edge_refraction.frag');
+  }
+
+  /// The screen's own rim. It samples the composited page, so the band bends
+  /// whatever is under it at this frame — no copy, no snapshot. Every value is
+  /// device pixels; the shader works in the filter's texture space, whose origin
+  /// is the screen origin because the filter covers the screen.
+  static ui.FragmentShader? edgeShader({
+    required ui.Size screen,
+    required double dpr,
+    required double band,
+    required double radius,
+    required double pull,
+    required double chroma,
+    required double blur,
+    required double tint,
+    required double rim,
+    required double vibrancy,
+    required double inset,
+    required double shadow,
+  }) {
+    final program = edge;
+    if (program == null) return null;
+    final shader = program.fragmentShader();
+    shader.setFloat(2, screen.width * dpr);
+    shader.setFloat(3, screen.height * dpr);
+    shader.setFloat(4, band * dpr);
+    shader.setFloat(5, radius * dpr);
+    shader.setFloat(6, pull * dpr);
+    shader.setFloat(7, chroma);
+    shader.setFloat(8, blur * dpr);
+    shader.setFloat(9, tint);
+    shader.setFloat(10, rim);
+    shader.setFloat(11, vibrancy);
+    shader.setFloat(12, inset * dpr);
+    shader.setFloat(13, shadow);
+    return shader;
   }
 
   /// Peak sigma of the top bar: 24 dp, converted to device pixels by the

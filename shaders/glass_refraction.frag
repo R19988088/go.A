@@ -64,7 +64,12 @@ vec2 flipped(vec2 uv) {
 
 vec4 sampleBackdrop(vec2 pixel, vec2 size) {
   vec2 uv = flipped(clamp(pixel / size, vec2(0.0), vec2(1.0)));
-  return texture(u_texture, uv);
+  vec4 texel = texture(u_texture, uv);
+  // A displaced sample can land outside the layer this filter was given. That
+  // texel has no colour, and `base.a = 1` below would then paint it solid
+  // black — which is what a 46 dp bead showed along its top rim. Keep the
+  // surface clear instead of black.
+  return texel.a > 0.004 ? texel : vec4(vec3(1.0), 1.0);
 }
 
 void main() {
