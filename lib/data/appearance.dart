@@ -41,7 +41,7 @@ class GlassSettings {
   // How far the rim band pulls its samples inward, as a percentage of the
   // widest pull that cannot fold the band onto itself (half the band). 0 is a
   // flat bevel — the band is still there, it just stops bending.
-  static const double defaultEdgePull = 86;
+  static const double defaultEdgePull = 100;
 
   /// How bright the type on the glass is: 0 keeps the theme's own ink, positive
   /// pulls it towards white, negative towards black. The bars' titles, the top

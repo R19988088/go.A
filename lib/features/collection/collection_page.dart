@@ -29,6 +29,7 @@ class CollectionPage extends StatefulWidget {
     required this.onTrack,
     required this.onPlayAll,
     this.onMenu,
+    this.ownNav = true,
   });
 
   final Api api;
@@ -38,6 +39,10 @@ class CollectionPage extends StatefulWidget {
   final ValueChanged<Track> onTrack;
   final void Function(Item item, List<Track> tracks) onPlayAll;
   final VoidCallback? onMenu;
+
+  /// The app builds this page's bar above the glass rim so the bevel never
+  /// bends it; the page then leaves the slot empty. Standalone use keeps it.
+  final bool ownNav;
 
   @override
   State<CollectionPage> createState() => _CollectionPageState();
@@ -153,7 +158,9 @@ class _CollectionPageState extends State<CollectionPage> {
           alignment: Alignment.topCenter,
           child: Padding(
             padding: EdgeInsets.only(top: top),
-            child: NavBar(title: widget.item.name, onBack: widget.onBack),
+            child: widget.ownNav
+                ? NavBar(title: widget.item.name, onBack: widget.onBack)
+                : const SizedBox(height: NavBar.size + NavBar.top * 2),
           ),
         ),
       ],

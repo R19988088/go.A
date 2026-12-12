@@ -41,36 +41,61 @@ class EdgeGlass extends StatefulWidget {
 
   final Widget child;
 
-  /// Blank page-colour ring between the screen edge and the page.
+  /// The blank ring the page keeps around itself, on all four sides. It is the
+  /// air the bevel bends: the page's own edge never touches the screen's edge,
+  /// so the glass has a margin to work in and the first row of covers starts
+  /// inside it instead of under the rim. Six dp, because the pages already keep
+  /// their own 16 dp of content padding and the two add up to 22 — comfortably
+  /// past the band, so nothing a page draws is stretched by the refraction.
   static const double inset = 5;
 
-  /// How far the refraction reaches in from the page edge: half the width the
-  /// frame had, which keeps the bevel inside the page's own margin.
-  static const double band = 7;
+  /// How far the refraction reaches in from the page edge. Wide enough to bend
+  /// the album art itself, not just the page margin.
+  static const double band = 18;
 
-  /// Outer corner radius: the physical glass.
-  static const double radius = 48;
+  /// No gutter either: a strip of air down the sides turned the page into a
+  /// card floating on a mat, and the corner of that card met the screen corner
+  /// at a step. One pane means the page's own edge is the screen's edge.
+  static const double gutter = 0;
 
-  /// Page corner radius, concentric with [radius].
-  static const double pageRadius = radius - inset;
+  /// The band is one width the whole way round. A thinner top edge read as
+  /// three separate strips with a seam where the corner arcs met them, and the
+  /// pane only looks like one piece of glass when the bevel never changes
+  /// width — the corners are then the same band turning through 90°.
+  static const double topBand = band;
 
-  /// Inward pull at the page edge, as the maximum the band can carry without
-  /// folding (half of [band]) scaled by `GlassSettings.edgePull`. Kept here as
-  /// the reference number; the live value is the dial's.
-  static const double pull = 3;
+  /// Square to the screen. A rounded page corner cut a notch of page colour out
+  /// of each corner, and a notch is the same tell as a gutter: the eye reads the
+  /// pane as a card with a bite taken out. With no radius the pane is the whole
+  /// screen, the two bevels meet in a single mitered corner, and there is no
+  /// white wedge anywhere along the edge.
+  static const double radius = 52;
 
-  /// Diffusion and spectral split at the page edge.
-  static const double blur = 1.5;
-  static const double chroma = 0.3;
+  /// Page corner radius, concentric with [radius] and never negative.
+  static const double pageRadius = radius > inset ? radius - inset : 0;
 
-  /// White film over the band, the one-pixel rim light, and vibrancy.
-  static const double tint = 0.05;
-  static const double rim = 0.6;
-  static const double vibrancy = 1.05;
+  /// How deep the bevel samples, as a multiple of [band] scaled by
+  /// `GlassSettings.edgePull`. The sample runs from here at the rim to the
+  /// inner edge, so the band only ever magnifies the strip that contains the
+  /// page's first 12 dp — the cover's own edge, the first letter of a row. That
+  /// strip is stretched out towards the rim; the map never folds, so it reads
+  /// as a bulge, not a mirror.
+  static const double pull = 12;
+
+  /// The rim light is back on, but only on the pane's own outline. At the inset
+  /// ring it drew a frame inside the page and read as a second piece of glass;
+  /// sitting on the page's edge itself it is the highlight where the bevel
+  /// turns over, which is the one cue that says "glass" over dark artwork.
+  static const double tint = 0.035;
+  static const double rim = 0.3;
+  static const double vibrancy = 1.12;
 
   /// Inner shadow at the page edge: what makes the slab read as thick even
   /// where the page under it is blank.
-  static const double shadow = 0.08;
+  static const double shadow = 0.26;
+
+  /// A diagonal glint where the light from the top left catches the rim.
+  static const double spec = 0.3;
 
   @override
   State<EdgeGlass> createState() => _EdgeGlassState();
@@ -91,10 +116,11 @@ class _EdgeGlassState extends State<EdgeGlass> {
   ui.FragmentShader? _shader;
 
   void _ensure(ui.Size size, double dpr) {
-    // The dial is a percentage of the widest pull the band can carry without
-    // folding: past half the band the rim starts sampling its own opposite
-    // side, which is the copy the user can see.
-    final pull = EdgeGlass.band * 0.5 * (GlassSettings.edgePull / 100);
+    // The dial is a percentage of the depth the band samples: at 100% the
+    // strip from 10 dp inside the rim to the rim itself fills the glass,
+    // magnified about two and a half times, which is where the cover's edge
+    // visibly bends out into the rim.
+    final pull = EdgeGlass.band * 0.36 * (GlassSettings.edgePull / 100);
     if (_filter != null &&
         _builtSize == size &&
         _builtDpr == dpr &&
@@ -108,16 +134,39 @@ class _EdgeGlassState extends State<EdgeGlass> {
       band: EdgeGlass.band,
       radius: EdgeGlass.pageRadius,
       pull: pull,
-      chroma: EdgeGlass.chroma,
-      blur: EdgeGlass.blur,
       tint: EdgeGlass.tint,
       rim: EdgeGlass.rim,
       vibrancy: EdgeGlass.vibrancy,
+      // Anchored at the page, not at the screen. The morning version put the
+      // band on the page's own rounded rect, and that is what made the edge read
+      // as an arc: the bevel runs down the straight side, turns through the
+      // 47 dp corner and comes back along the top as one continuous piece, with
+      // the ring's 5 dp of air outside it. Anchoring it at the screen instead
+      // squared the corners off and the edge stopped looking round.
       inset: EdgeGlass.inset,
       shadow: EdgeGlass.shadow,
+      topBand: EdgeGlass.topBand,
+      spec: EdgeGlass.spec,
     );
     _shader = shader;
-    _filter = shader == null ? null : ui.ImageFilter.shader(shader);
+    if (shader == null) {
+      _filter = null;
+    } else {
+      // A shader filter alone still needs a real layer to read: handed straight
+      // to [BackdropFilter] the engine paints it over an empty backdrop, and
+      // because the band carries its own opacity, that showed up as a rim that
+      // simply was not there. A hair of blur first (the lens composes its own
+      // the same way) makes the pass sample the page again; at 0.01 dp it
+      // changes no pixel, it only gives the shader an input.
+      _filter = ui.ImageFilter.compose(
+        outer: ui.ImageFilter.shader(shader),
+        inner: ui.ImageFilter.blur(
+          sigmaX: 0.01,
+          sigmaY: 0.01,
+          tileMode: ui.TileMode.clamp,
+        ),
+      );
+    }
     _builtSize = size;
     _builtDpr = dpr;
     _builtPull = pull;
@@ -134,6 +183,7 @@ class _EdgeGlassState extends State<EdgeGlass> {
     final media = MediaQuery.of(context);
     final size = media.size;
     final inset = EdgeGlass.inset;
+    final gutter = EdgeGlass.gutter;
     _ensure(size, media.devicePixelRatio);
     final filter = _filter;
 
@@ -147,42 +197,47 @@ class _EdgeGlassState extends State<EdgeGlass> {
       top: math.max(0, media.viewPadding.top - inset),
     );
 
+    // The page sits in the ring, square-cornered and with no drop shadow: a
+    // shadow at this boundary drew a soft line around the page, and a rounded
+    // corner left a wedge of page colour inside the screen's square corner —
+    // both read as the pane being two pieces. With neither, the only thing the
+    // eye finds at the edge is the bevel itself.
+    final page = EdgeFrame(
+      origin: Offset(inset + gutter, inset),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(EdgeGlass.pageRadius),
+        child: widget.child,
+      ),
+    );
+
+    final insetPage = inset + gutter == 0
+        ? page
+        : Padding(
+            padding: EdgeInsets.fromLTRB(
+              inset + gutter,
+              inset,
+              inset + gutter,
+              inset,
+            ),
+            child: MediaQuery(
+              data: media.copyWith(
+                size: Size(
+                  size.width - (inset + gutter) * 2,
+                  size.height - inset * 2,
+                ),
+                padding: pagePadding,
+                viewPadding: pageViewPadding,
+              ),
+              child: page,
+            ),
+          );
+
     return ColoredBox(
       color: Tok.bg,
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.all(EdgeGlass.inset),
-            child: MediaQuery(
-              data: media.copyWith(
-                size: Size(size.width - inset * 2, size.height - inset * 2),
-                padding: pagePadding,
-                viewPadding: pageViewPadding,
-              ),
-              // The lenses sample the screen in screen coordinates, so they need
-              // to know where the page begins instead of assuming (0, 0).
-              child: EdgeFrame(
-                origin: Offset(inset, inset),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(EdgeGlass.pageRadius),
-                    boxShadow: const <BoxShadow>[
-                      BoxShadow(
-                        color: Color(0x24000000),
-                        blurRadius: 18,
-                        offset: Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(EdgeGlass.pageRadius),
-                    child: widget.child,
-                  ),
-                ),
-              ),
-            ),
-          ),
+          insetPage,
           if (filter != null)
             Positioned.fill(
               child: IgnorePointer(

@@ -217,7 +217,9 @@ class _ImmersiveSongPageState extends State<ImmersiveSongPage> {
               ),
             ),
             Positioned(
-              left: 10,
+              // Clear of the glass rim: the bevel bends the hero art behind
+              // this button, never the button itself.
+              left: 24,
               top: inset.top + 4,
               child: _Disc(
                 size: 40,

@@ -13,10 +13,9 @@ import '../../data/models.dart';
 import '../../data/session.dart';
 import '../../data/shelf.dart';
 import '../../theme/tokens.dart';
-import '../../widgets/app_menu.dart';
 import '../../widgets/edge_glass.dart';
-import '../../widgets/glass_lens.dart';
 import '../../widgets/glyphs.dart';
+import '../../widgets/glass_lens.dart';
 import '../../widgets/status_strip.dart';
 import '../../widgets/top_blur.dart';
 import '../charts/charts_page.dart';
@@ -82,58 +81,12 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   double _drag = 0;
 
-  void _openMenu() {
-    showTopMenu(
-      context,
-      account: widget.account,
-      dark: widget.dark,
-      onToggleTheme: widget.onToggleTheme,
-      onSignOut: widget.onSignOut,
-      themeMode: widget.themeMode,
-      onThemeMode: widget.onThemeMode,
-      onAppearance: widget.onAppearance,
-      gameMode: widget.gameMode,
-      onGameMode: widget.onGameMode,
-      mode: widget.mode,
-      onMode: widget.onMode,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     // The system strip is hidden, and [main] puts its inset back before any page
     // builds, so this is the same number it always was: nothing moves.
     final top = MediaQuery.paddingOf(context).top;
-    final screen = MediaQuery.sizeOf(context);
     final contentTop = top + 58;
-
-    // The capsule is the player bar's material at a smaller size: both are the
-    // same [GlassLens], so it needs the same screen-space rectangle the bar
-    // gets in app.dart. The menu button beside it is the round version, the
-    // way game mode adds its own glass button next to the bar.
-    const barLeft = 12.0;
-    const barGap = 4.0;
-    const dots = 46.0;
-    const barHeight = 46.0;
-    // `MediaQuery` still reports the whole screen, but this page is inset from
-    // it by the glass edge. Ending the row at the screen instead of the page
-    // made the capsule and its menu button run past the right rim, which reads
-    // as the whole strip sitting to the right. Equal insets both sides keep the
-    // menu bead the same 12 dp from the page edge the capsule is.
-    final pageWidth =
-        screen.width - (GlassSettings.edge ? EdgeGlass.inset * 2 : 0);
-    final bar = Rect.fromLTWH(
-      barLeft,
-      top + 4,
-      pageWidth - barLeft * 2 - barGap - dots,
-      barHeight,
-    );
-    final dotsRect = Rect.fromLTWH(
-      bar.right + barGap,
-      top + 4,
-      dots,
-      barHeight,
-    );
 
     return Stack(
       children: <Widget>[
@@ -162,83 +115,10 @@ class _HomePageState extends State<HomePage> {
         Align(
           alignment: Alignment.topCenter,
           child: TopBlur(
-            height: top + 4 + barHeight + 26,
+            height: top + 4 + _barHeight + 26,
             haze: GlassSettings.topHaze,
             blur: GlassSettings.topBlur,
             opacity: GlassSettings.topHazeOpacity,
-          ),
-        ),
-
-        // The row the system strip used to occupy: the time on the left, one
-        // battery cell on the right. Nothing else — no operator, no icons.
-        Positioned(
-          left: 0,
-          right: 0,
-          top: 0,
-          height: top,
-          child: StatusStrip(height: top, dark: widget.dark),
-        ),
-
-        Positioned(
-          left: 0,
-          right: 0,
-          top: top + 4,
-          height: barHeight,
-          // The type on the strip reads [GlassSettings.textBrightness], so it
-          // has to rebuild when that dial moves; the lens below it rebuilds
-          // itself from the revision, this is the other half.
-          child: ListenableBuilder(
-            listenable: GlassSettings.changes,
-            builder: (context, _) => Row(
-              children: <Widget>[
-                const SizedBox(width: barLeft),
-                GlassLens(
-                  rect: bar,
-                  // The corner dial reads the same way the player bar's does:
-                  // 1 is a true capsule, lower values square it off.
-                  radius: GlassSettings.corner * (barHeight / 2),
-                  bevel: barHeight,
-                  // No pinned plate: the plate, the blur, the pull and the
-                  // contour all come from [GlassSettings], so one dial moves both
-                  // this capsule and the player bar. `bevel` is the face's own
-                  // height, which keeps every radius the same fraction of it.
-                  // No drop shadow of the player bar's size: a 40 dp blur of black
-                  // around a bar that hangs over covers reads as a smudge, so the
-                  // strip takes half of it.
-                  shadow: true,
-                  shadowScale: 0.175,
-                  // The glass is only a surface: a tap that misses a tab or the
-                  // search glyph must stop here instead of reaching the grid
-                  // scrolling underneath.
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {},
-                    child: _TopCapsule(
-                      mode: widget.mode,
-                      tab: widget.tab,
-                      onTab: widget.onTab,
-                      onMenu: _openMenu,
-                      onSearch: () {},
-                    ),
-                  ),
-                ),
-                const SizedBox(width: barGap),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _openMenu,
-                  child: GlassLens(
-                    rect: dotsRect,
-                    radius: dots / 2,
-                    bevel: GlassLens.beadBevel,
-                    pull: GlassLens.beadPull,
-                    shadow: true,
-                    shadowScale: 0.175,
-                    child: Center(child: GlyphMore(color: GlassLens.ink())),
-                  ),
-                ),
-                const SizedBox(width: barLeft),
-              ],
-            ),
           ),
         ),
       ],
@@ -295,6 +175,131 @@ class _HomePageState extends State<HomePage> {
     };
   }
 }
+
+/// The chrome that sits on top of the page: the status strip and the glass
+/// capsule. It is built above [EdgeGlass] in app.dart, outside the refraction
+/// pass, so the rim bends the covers and names that scroll under it, never the
+/// controls that ride on it — the clock, the battery, the tabs, the search and
+/// the menu bead stay crisp right up to the screen's edge.
+class HomeChrome extends StatelessWidget {
+  const HomeChrome({
+    super.key,
+    required this.mode,
+    required this.tab,
+    required this.onTab,
+    required this.onMenu,
+    required this.dark,
+  });
+
+  final HomeMode mode;
+  final Tab tab;
+  final ValueChanged<Tab> onTab;
+  final VoidCallback onMenu;
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    final width = MediaQuery.sizeOf(context).width;
+    // The bar rides on the glass, outside the page's own layout, so it has to
+    // add the ring the page is inset by — otherwise it hangs six dp outside the
+    // covers it is supposed to sit over.
+    final edge = GlassSettings.edge ? EdgeGlass.inset : 0.0;
+    final left = _barLeft + edge;
+    final bar = Rect.fromLTWH(
+      left,
+      top + 4,
+      width - left * 2 - _barGap - _barDots,
+      _barHeight,
+    );
+    final dotsRect = Rect.fromLTWH(
+      bar.right + _barGap,
+      top + 4,
+      _barDots,
+      _barHeight,
+    );
+    return Stack(
+      children: <Widget>[
+        // The row the system strip used to occupy: the time on the left, one
+        // battery cell on the right. Nothing else — no operator, no icons.
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          height: top,
+          child: StatusStrip(height: top, dark: dark),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: top + 4,
+          height: _barHeight,
+          // The type on the strip reads [GlassSettings.textBrightness], so it
+          // has to rebuild when that dial moves; the lens below it rebuilds
+          // itself from the revision, this is the other half.
+          child: ListenableBuilder(
+            listenable: GlassSettings.changes,
+            builder: (context, _) => Row(
+              children: <Widget>[
+                SizedBox(width: left),
+                GlassLens(
+                  rect: bar,
+                  // The corner dial reads the same way the player bar's does:
+                  // 1 is a true capsule, lower values square it off.
+                  radius: GlassSettings.corner * (_barHeight / 2),
+                  bevel: _barHeight,
+                  // No pinned plate: the plate, the blur, the pull and the
+                  // contour all come from [GlassSettings], so one dial moves both
+                  // this capsule and the player bar. `bevel` is the face's own
+                  // height, which keeps every radius the same fraction of it.
+                  // No drop shadow of the player bar's size: a 40 dp blur of black
+                  // around a bar that hangs over covers reads as a smudge, so the
+                  // strip takes half of it.
+                  shadow: true,
+                  shadowScale: 0.175,
+                  // The glass is only a surface: a tap that misses a tab or the
+                  // search glyph must stop here instead of reaching the grid
+                  // scrolling underneath.
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {},
+                    child: _TopCapsule(
+                      mode: mode,
+                      tab: tab,
+                      onTab: onTab,
+                      onMenu: onMenu,
+                      onSearch: () {},
+                    ),
+                  ),
+                ),
+                const SizedBox(width: _barGap),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onMenu,
+                  child: GlassLens(
+                    rect: dotsRect,
+                    radius: _barDots / 2,
+                    bevel: GlassLens.beadBevel,
+                    pull: GlassLens.beadPull,
+                    shadow: true,
+                    shadowScale: 0.175,
+                    child: Center(child: GlyphMore(color: GlassLens.ink())),
+                  ),
+                ),
+                SizedBox(width: left),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+const double _barLeft = 12;
+const double _barGap = 4;
+const double _barDots = 46;
+const double _barHeight = 46;
 
 /// The big capsule at the top, cut from the same glass as the player bar. In
 /// the library it is the four tabs, the chosen one on a raised pill; on the

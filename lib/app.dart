@@ -33,6 +33,7 @@ import 'widgets/app_menu.dart';
 import 'widgets/capsule.dart';
 import 'widgets/edge_glass.dart';
 import 'widgets/game_orb.dart';
+import 'widgets/nav_bar.dart';
 
 class MyGoApp extends StatefulWidget {
   const MyGoApp({
@@ -233,6 +234,11 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
     SettingsStore.saveTheme(mode);
   }
 
+  void _setTab(Tab tab) {
+    SessionCache.setTab(tab);
+    setState(() => _tab = tab);
+  }
+
   void _openMenu() {
     final dark = _darkNow();
     showTopMenu(
@@ -394,58 +400,100 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
     if (Tok.dark != dark) Tok.apply(dark);
     final showMain = _account != null || _guest;
     final intercept = _player.sheet || _stack.isNotEmpty || _game;
-    return EdgeGlass(
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: (_player.sheet || _game || dark) ? _lightIcons : _darkIcons,
-        child: PopScope(
-          canPop: !intercept,
-          onPopInvokedWithResult: (didPop, result) {
-            if (!didPop) _back();
-          },
-          child: Stack(
-            fit: StackFit.expand,
-            children: <Widget>[
-              ColoredBox(color: Tok.bg, child: _shell(showMain, dark)),
-              // One bar for the whole app, pinned to the bottom: level three
-              // shows the same capsule as the library instead of a transport
-              // row of its own. In game mode the bar makes room for its button.
-              if (showMain && !_player.sheet && !_game) _bottomBar(),
-              if (_player.sheet)
-                Positioned.fill(
-                  child: _player.sheetLyrics
-                      ? LyricsSheet(
-                          player: _player,
-                          onClose: () => _setSheet(false),
-                        )
-                      : PlayerSheet(
-                          player: _player,
-                          onClose: () => _setSheet(false),
-                        ),
-                ),
-              if (_game)
-                Positioned.fill(
-                  child: GamePage(
-                    player: _player,
-                    track: _player.track,
-                    api: widget.api,
-                    onsets: widget.onsets,
-                    onClose: _closeGame,
-                  ),
-                ),
-            ],
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        EdgeGlass(
+          child: AnnotatedRegion<SystemUiOverlayStyle>(
+            value: (_player.sheet || _game || dark) ? _lightIcons : _darkIcons,
+            child: PopScope(
+              canPop: !intercept,
+              onPopInvokedWithResult: (didPop, result) {
+                if (!didPop) _back();
+              },
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  ColoredBox(color: Tok.bg, child: _shell(showMain, dark)),
+                  if (_player.sheet)
+                    Positioned.fill(
+                      child: _player.sheetLyrics
+                          ? LyricsSheet(
+                              player: _player,
+                              onClose: () => _setSheet(false),
+                            )
+                          : PlayerSheet(
+                              player: _player,
+                              onClose: () => _setSheet(false),
+                            ),
+                    ),
+                  if (_game)
+                    Positioned.fill(
+                      child: GamePage(
+                        player: _player,
+                        track: _player.track,
+                        api: widget.api,
+                        onsets: widget.onsets,
+                        onClose: _closeGame,
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
-      ),
+        // The home's chrome rides above the glass. Built inside the page it
+        // would be part of the backdrop, and the rim would bend the clock, the
+        // battery and the tabs as they approach the edge. Out here they stay
+        // crisp to the pixel, and only the covers and titles scrolling beneath
+        // the band are distorted.
+        if (showMain && _stack.isEmpty && !_player.sheet && !_game)
+          HomeChrome(
+            mode: _homeMode,
+            tab: _tab,
+            onTab: _setTab,
+            onMenu: _openMenu,
+            dark: dark,
+          ),
+        // The same rule for the page a level up: its back bar is chrome, so it
+        // rides above the rim instead of being bent by it. The page keeps the
+        // empty slot, so nothing shifts when the app owns the bar.
+        if (showMain && _stack.isNotEmpty && !_player.sheet && !_game)
+          if (_stack.last.track == null)
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: MediaQuery.paddingOf(context).top,
+                ),
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: NavBar(
+                    title: _stack.last.item.name,
+                    onBack: _back,
+                  ),
+                ),
+              ),
+            ),
+        // One bar for the whole app, pinned to the bottom and drawn above the
+        // glass: the bevel runs behind it, so the rim passes under the capsule
+        // instead of fading its corner out as it leaves the pane. Level three
+        // shows the same capsule as the library instead of a transport row of
+        // its own. In game mode the bar makes room for its button.
+        if (showMain && !_player.sheet && !_game) _bottomBar(),
+      ],
     );
   }
 
   /// The capsule plus, in game mode, its gamepad button: the bar shrinks by
   /// exactly the button's width and gap so nothing else on screen moves.
   ///
-  /// The numbers are the page's, not the screen's: [EdgeGlass] lays the page out
-  /// five dp in from every edge, and this state's context sits above it, so the
-  /// screen has to lose that margin here or the bar hangs five dp too far right
-  /// and nearly touches the ring.
+  /// It is drawn above [EdgeGlass], so its numbers are the screen's: the page
+  /// sits [EdgeGlass.inset] dp in from every edge, and both the bar and the
+  /// lens's rectangle have to add that margin back or the bar hangs a few dp
+  /// up and left of the page's own margin.
   Widget _bottomBar() {
     const height = 66.0;
     const orb = 48.0;
@@ -458,23 +506,28 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
     final barLeft = 12.0;
     final barWidth = page.width - 24 - extra;
     final top = page.height - bottom - 14 - height;
-    final bar = ui.Rect.fromLTWH(barLeft, top, barWidth, height);
+    final bar = ui.Rect.fromLTWH(
+      barLeft + edge,
+      top + edge,
+      barWidth,
+      height,
+    );
     final orbRect = ui.Rect.fromLTWH(
       bar.left + bar.width + gap,
-      top + (height - orb) / 2,
+      bar.top + (height - orb) / 2,
       orb,
       orb,
     );
     return Positioned(
       left: 0,
       right: 0,
-      bottom: bottom + 14,
+      bottom: bottom + 14 + edge,
       height: height,
       child: Stack(
         clipBehavior: Clip.none,
         children: <Widget>[
           Positioned(
-            left: barLeft,
+            left: bar.left,
             top: 0,
             width: barWidth,
             height: height,
@@ -490,7 +543,7 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
           if (_gameMode)
             Positioned(
               left: orbRect.left,
-              top: orbRect.top - top,
+              top: orbRect.top - bar.top,
               width: orb,
               height: orb,
               child: GameOrb(rect: orbRect, onTap: _openGame),
@@ -561,10 +614,7 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
             mode: _homeMode,
             onMode: _setHomeMode,
             tab: _tab,
-            onTab: (tab) {
-              SessionCache.setTab(tab);
-              setState(() => _tab = tab);
-            },
+            onTab: _setTab,
             player: _player,
             shelf: _shelf!,
             account: _account,
@@ -612,6 +662,7 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
       onTrack: (track) => _openTrack(track, layer.item),
       onPlayAll: _playAll,
       onMenu: _openMenu,
+      ownNav: false,
     );
   }
 }

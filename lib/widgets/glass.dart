@@ -30,13 +30,13 @@ class GlassShaders {
     required double band,
     required double radius,
     required double pull,
-    required double chroma,
-    required double blur,
     required double tint,
     required double rim,
     required double vibrancy,
     required double inset,
     required double shadow,
+    required double topBand,
+    required double spec,
   }) {
     final program = edge;
     if (program == null) return null;
@@ -46,13 +46,13 @@ class GlassShaders {
     shader.setFloat(4, band * dpr);
     shader.setFloat(5, radius * dpr);
     shader.setFloat(6, pull * dpr);
-    shader.setFloat(7, chroma);
-    shader.setFloat(8, blur * dpr);
-    shader.setFloat(9, tint);
-    shader.setFloat(10, rim);
-    shader.setFloat(11, vibrancy);
-    shader.setFloat(12, inset * dpr);
-    shader.setFloat(13, shadow);
+    shader.setFloat(7, tint);
+    shader.setFloat(8, rim);
+    shader.setFloat(9, vibrancy);
+    shader.setFloat(10, inset * dpr);
+    shader.setFloat(11, shadow);
+    shader.setFloat(12, topBand * dpr);
+    shader.setFloat(13, spec);
     return shader;
   }
 
