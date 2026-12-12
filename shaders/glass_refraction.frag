@@ -20,6 +20,7 @@
 // gradient, including the straight top/bottom edges.
 #include <flutter/runtime_effect.glsl>
 
+
 uniform vec2 u_size;          // filter input texture size, device px
 uniform sampler2D u_texture;  // filter input texture (engine)
 uniform vec2 u_center;        // capsule centre, screen device px
@@ -73,11 +74,9 @@ vec4 sampleBackdrop(vec2 pixel, vec2 size) {
 }
 
 void main() {
-  vec2 size = max(u_size, vec2(1.0));
-  // `FlutterFragCoord` is screen-global here, and the composited blur gives
-  // this shader a full-screen input whose origin is the screen origin. So the
-  // capsule-local coordinate is only for the SDF/gradient; the sample stays
-  // in screen coordinates.
+  // `FlutterFragCoord` is screen-global device pixels and the filter's input is
+  // the whole composited backdrop, so both the SDF and the sample live in
+  // screen space. `u_size` is that input's extent.
   vec2 coord = FlutterFragCoord().xy;
   vec2 p = coord - u_center;
 
@@ -97,23 +96,20 @@ void main() {
     pull = circleMap(1.0 - max(-dist, 0.0) / max(u_height, 1.0)) * u_amount;
   }
 
-  // Reference: content.eval(coord + d * grad). `coord` is already the filter
-  // texture coordinate, so the refracted sample is screen-global too.
   vec2 refracted = coord + pull * grad;
   float dispersion =
       u_chroma * ((p.x * p.y) / max(u_half.x * u_half.y, 1.0));
-
-  vec4 base = sampleBackdrop(refracted, size);
+  vec4 base = sampleBackdrop(refracted, u_size);
 
   if (abs(dispersion) > 0.002) {
     vec2 dispersed = pull * grad * dispersion;
-    vec4 red = sampleBackdrop(refracted + dispersed, size);
-    vec4 orange = sampleBackdrop(refracted + dispersed * 0.6667, size);
-    vec4 yellow = sampleBackdrop(refracted + dispersed * 0.3333, size);
-    vec4 green = sampleBackdrop(refracted, size);
-    vec4 cyan = sampleBackdrop(refracted - dispersed * 0.3333, size);
-    vec4 blue = sampleBackdrop(refracted - dispersed * 0.6667, size);
-    vec4 purple = sampleBackdrop(refracted - dispersed, size);
+    vec4 red = sampleBackdrop(refracted + dispersed, u_size);
+    vec4 orange = sampleBackdrop(refracted + dispersed * 0.6667, u_size);
+    vec4 yellow = sampleBackdrop(refracted + dispersed * 0.3333, u_size);
+    vec4 green = sampleBackdrop(refracted, u_size);
+    vec4 cyan = sampleBackdrop(refracted - dispersed * 0.3333, u_size);
+    vec4 blue = sampleBackdrop(refracted - dispersed * 0.6667, u_size);
+    vec4 purple = sampleBackdrop(refracted - dispersed, u_size);
 
     vec4 spectral = vec4(0.0);
     spectral += vec4(red.r / 3.5, 0.0, 0.0, red.a / 7.0);

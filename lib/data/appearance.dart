@@ -4,6 +4,7 @@
 /// 24 dp pull, 8 dp diffusion, 30 dp corner, 40%… but MyGo's dark plate.
 library;
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class GlassSettings {
@@ -42,6 +43,13 @@ class GlassSettings {
   // flat bevel — the band is still there, it just stops bending.
   static const double defaultEdgePull = 86;
 
+  /// How bright the type on the glass is: 0 keeps the theme's own ink, positive
+  /// pulls it towards white, negative towards black. The bars' titles, the top
+  /// strip's tabs and both round buttons' glyphs read this one dial, so a plate
+  /// that goes light can take darker type and a smoked one can take white,
+  /// without a second palette.
+  static const double defaultTextBrightness = 0;
+
   static double corner = defaultCorner;
   static double blur = defaultBlur;
   static double height = defaultHeight;
@@ -59,9 +67,16 @@ class GlassSettings {
   static double topHazeOpacity = defaultTopHazeOpacity;
   static bool edge = defaultEdge;
   static double edgePull = defaultEdgePull;
+  static double textBrightness = defaultTextBrightness;
 
   /// Bumped whenever a value changes so the capsule rebuilds its shader.
   static int revision = 0;
+
+  /// The same bump, as something widgets can listen to. A lens rebuilds itself
+  /// from [revision], but the type that sits on a lens is ordinary widgets: the
+  /// tab labels, the glyphs, the bar's title. Without this a dial moved in the
+  /// settings panel changed the number and nothing on screen.
+  static final ValueNotifier<int> changes = ValueNotifier<int>(0);
 
   static const String _kCorner = 'mygo.glass.corner';
   static const String _kBlur = 'mygo.glass.blur';
@@ -80,8 +95,9 @@ class GlassSettings {
   static const String _kTopHazeOpacity = 'mygo.glass.hazeopacity';
   static const String _kEdge = 'mygo.glass.edge';
   static const String _kEdgePull = 'mygo.glass.edgepull';
+  static const String _kTextBrightness = 'mygo.glass.textbright';
   static const String _kRevision = 'mygo.glass.rev';
-  static const int _revision = 5;
+  static const int _revision = 6;
 
   static double _readDouble(SharedPreferences p, String key, double fallback) {
     final value = p.get(key);
@@ -118,14 +134,25 @@ class GlassSettings {
     final savedEdge = p.get(_kEdge);
     edge = savedEdge is bool ? savedEdge : defaultEdge;
     edgePull = _readDouble(p, _kEdgePull, defaultEdgePull).clamp(0.0, 100.0);
+    textBrightness = _readDouble(
+      p,
+      _kTextBrightness,
+      defaultTextBrightness,
+    ).clamp(-1.0, 1.0);
 
-    if ((p.getInt(_kRevision) ?? 0) != _revision) {
+    final savedRevision = p.getInt(_kRevision) ?? 0;
+    if (savedRevision != _revision) {
       // Under about half opacity there is no plate left, only the backdrop
       // seen through a lens: the capsule then goes white over the library and
       // the player bar goes black over a cover, and the two stop reading as
-      // one material. Bring the plate back to the reference once; the dial
-      // still goes anywhere afterwards.
-      if (opacity < 0.55) opacity = defaultOpacity;
+      // one material. Bring the plate back to the reference once — but only
+      // for a saved schema that predates the rule, never for a value the user
+      // chose after it, or a new key would eat their dial every release.
+      if (savedRevision < 5 && opacity < 0.55) opacity = defaultOpacity;
+      // The type dial became signed in this revision (0 = the theme's ink,
+      // either way from there), so the old unsigned value means nothing. Reset
+      // it once; the dial goes anywhere afterwards.
+      textBrightness = defaultTextBrightness;
       await save();
     }
   }
@@ -148,10 +175,14 @@ class GlassSettings {
     topHazeOpacity = defaultTopHazeOpacity;
     edge = defaultEdge;
     edgePull = defaultEdgePull;
-    revision++;
+    textBrightness = defaultTextBrightness;
+    bump();
   }
 
-  static void bump() => revision++;
+  static void bump() {
+    revision++;
+    changes.value = revision;
+  }
 
   static Future<void> save() async {
     final p = await SharedPreferences.getInstance();
@@ -172,6 +203,7 @@ class GlassSettings {
     await p.setDouble(_kTopHazeOpacity, topHazeOpacity);
     await p.setBool(_kEdge, edge);
     await p.setDouble(_kEdgePull, edgePull);
+    await p.setDouble(_kTextBrightness, textBrightness);
     await p.setInt(_kRevision, _revision);
   }
 }

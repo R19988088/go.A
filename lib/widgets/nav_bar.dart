@@ -79,11 +79,13 @@ class _NavBarState extends State<NavBar> with SingleTickerProviderStateMixin {
     super.dispose();
   }
 
-  /// Where this bar actually sits on the screen. The pages hang it under the
-  /// status bar, and the lens needs screen coordinates, not local ones.
+  /// Where this bar sits inside its page. [GlassLens] turns these page
+  /// coordinates into the screen coordinates its shader samples in.
   Offset _origin() {
     final box = context.findRenderObject();
-    if (box is RenderBox && box.hasSize) return box.localToGlobal(Offset.zero);
+    if (box is RenderBox && box.hasSize) {
+      return box.localToGlobal(Offset.zero) - EdgeFrame.originOf(context);
+    }
     return Offset(0, MediaQuery.paddingOf(context).top);
   }
 
@@ -103,6 +105,8 @@ class _NavBarState extends State<NavBar> with SingleTickerProviderStateMixin {
     // its refraction sat in a thin band instead of around the face. The layout
     // stays local; only the rectangle the lens is told about is moved out to
     // the screen.
+    // The layout stays local to this bar; the rectangle handed to the lens is
+    // moved out to the page, which is the space [GlassLens] measures in.
     final origin = _origin();
     final bar = ui.Rect.fromLTWH(
       NavBar.inset,
@@ -117,71 +121,75 @@ class _NavBarState extends State<NavBar> with SingleTickerProviderStateMixin {
       NavBar.size,
     );
 
-    return SizedBox(
-      height: NavBar.size + NavBar.top * 2,
-      child: AnimatedBuilder(
-        animation: _collapse,
-        builder: (context, _) {
-          // Same height at both ends, so this is the menu button opened out: it
-          // closes from the right and never moves its left edge or its line.
-          final surface = ui.Rect.lerp(bar, bead, _surface.value)!;
-          return Stack(
-            clipBehavior: Clip.none,
-            children: <Widget>[
-              Positioned(
-                left: surface.left,
-                top: surface.top,
-                width: surface.width,
-                height: surface.height,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: widget.onBack,
-                  // The home page's menu button, call for call: the same
-                  // surface, the same radius, the same bevel constant, no
-                  // shadow. Only the glyph differs. The one added argument is
-                  // the spectral split, which the shader scales by the face's
-                  // own area — a 377 dp bar reaches 0.01, a 46 dp bead reaches
-                  // 0.3 at its diagonals, and seven taps spread that far across a
-                  // bead's small pull read as grey wedges rather than a fringe.
-                  child: GlassLens(
-                    rect: surface.shift(origin),
-                    radius: NavBar.size / 2,
-                    bevel: GlassLens.beadBevel,
-                    chroma: 0,
-                    shadow: false,
+    return ListenableBuilder(
+      listenable: GlassSettings.changes,
+      builder: (context, _) => SizedBox(
+        height: NavBar.size + NavBar.top * 2,
+        child: AnimatedBuilder(
+          animation: _collapse,
+          builder: (context, _) {
+            // Same height at both ends, so this is the menu button opened out: it
+            // closes from the right and never moves its left edge or its line.
+            final surface = ui.Rect.lerp(bar, bead, _surface.value)!;
+            return Stack(
+              clipBehavior: Clip.none,
+              children: <Widget>[
+                Positioned(
+                  left: surface.left,
+                  top: surface.top,
+                  width: surface.width,
+                  height: surface.height,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.onBack,
+                    // The home page's menu button, call for call: the same
+                    // surface, the same radius, the same bevel constant, the
+                    // same white glyph, no shadow, no dial of its own. Only the
+                    // icon differs, so the two can never drift apart.
+                    child: GlassLens(
+                      rect: surface.shift(origin),
+                      radius: NavBar.size / 2,
+                      bevel: GlassLens.beadBevel,
+                      pull: GlassLens.beadPull,
+                      shadow: true,
+                      shadowScale: 0.175,
+                      child: Center(
+                        child: Opacity(
+                          opacity: _glyph.value,
+                          child: GlyphBack(
+                            size: 20,
+                            color: GlassLens.ink(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  left: NavBar.inset + NavBar.size + NavBar.gap,
+                  // Equal to the left: the title sits on the page's centre line,
+                  // not on the centre of the gap the bead leaves behind, and it
+                  // still never runs under the bead.
+                  right: NavBar.inset + NavBar.size + NavBar.gap,
+                  child: IgnorePointer(
                     child: Center(
                       child: Opacity(
-                        opacity: _glyph.value,
-                        child: GlyphBack(size: 20, color: Tok.ink),
+                        opacity: _title.value,
+                        child: Text(
+                          widget.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: tokText(17, weight: FontWeight.w600),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              Positioned.fill(
-                left: NavBar.inset + NavBar.size + NavBar.gap,
-                // Equal to the left: the title sits on the page's centre line,
-                // not on the centre of the gap the bead leaves behind, and it
-                // still never runs under the bead.
-                right: NavBar.inset + NavBar.size + NavBar.gap,
-                child: IgnorePointer(
-                  child: Center(
-                    child: Opacity(
-                      opacity: _title.value,
-                      child: Text(
-                        widget.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: tokText(17, weight: FontWeight.w600),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }

@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 
 import '../data/appearance.dart';
 import '../theme/tokens.dart';
+import 'edge_glass.dart';
 import 'glass.dart';
 
 class GlassLens extends StatefulWidget {
@@ -20,9 +21,11 @@ class GlassLens extends StatefulWidget {
     required this.radius,
     required this.child,
     this.bevel = 66,
+    this.pull = 1,
     this.tint,
     this.glow = 1,
     this.shadow = true,
+    this.shadowScale = 1,
     this.chroma,
   });
 
@@ -41,14 +44,58 @@ class GlassLens extends StatefulWidget {
   /// button reads — the home menu button and the page's back button both take
   /// it from here, so the two can never drift apart. The reference's own lens
   /// is `lens(24, 24)`: a bevel of half the diameter. Handing a 46 dp face a
-  /// bevel of its whole diameter puts both the band and the pull out of all
-  /// proportion — the rim reads the far side of the face and the bead shows a
-  /// straight seam across its middle wherever an edge passes behind it.
+  /// bevel of its whole diameter spreads the band over the entire face instead
+  /// of the rim, and the refraction stops sitting on the button's lower edge.
   static const double beadBevel = 24;
+
+  /// The 46 dp face reads the pull dial exactly like the two bars, so the
+  /// strength is the same number; only the band's width differs because the
+  /// face is 46 dp, not 66.
+  static const double beadPull = 1;
+
+  /// Type on the glass: the player bar's own white, pulled down by
+  /// [GlassSettings.textBrightness]. 0 is that white and the dial only goes
+  /// down from it, because there is nothing brighter than white to reach. The
+  /// top strip, both round buttons and the bar's title all read this one
+  /// function, so the four cannot drift apart.
+  static Color ink([double alpha = 1]) {
+    final t = GlassSettings.textBrightness.clamp(-1.0, 1.0);
+    final level = t < 0 ? 1 + t : 1.0;
+    final base = Color.lerp(
+      const Color(0xFF000000),
+      const Color(0xFFFFFFFF),
+      level,
+    )!;
+    return base.withValues(alpha: alpha.clamp(0.0, 1.0));
+  }
+
+  /// The shadow the player bar's title wears. Both bars and the top strip use
+  /// the same pair, so type on glass has one look instead of three.
+  static const List<Shadow> typeShadow = <Shadow>[
+    Shadow(color: Color(0x99000000), blurRadius: 8, offset: Offset(0, 2)),
+  ];
+
+  /// The artist line's softer copy of [typeShadow].
+  static const List<Shadow> subTypeShadow = <Shadow>[
+    Shadow(color: Color(0x80000000), blurRadius: 6, offset: Offset(0, 1)),
+  ];
+
+  /// How hard the rim pulls, as a multiple of [bevel]. The two bars read the
+  /// dial straight (`1`), because their band is already a whole third of their
+  /// height. A 46 dp bead's band is only 8.7 dp tall, so at `1` its pull was
+  /// half as deep as the bars' and the bead read as flat glass next to them.
+  /// Two keeps the pull-to-band ratio the bars have — same strength, same lower
+  /// edge, without widening the band into the middle of the face.
+  final double pull;
 
   final Color? tint;
   final double glow;
   final bool shadow;
+
+  /// The ground shadow's size, as a multiple of the player bar's. The bars read
+  /// it straight; the top strip sits over covers and only needs half a shadow,
+  /// or it smudges the row underneath.
+  final double shadowScale;
 
   /// The spectral split, when a face is too small for the dial. The reference
   /// scales it by the face's own area — `p.x * p.y / (half.x * half.y)` — so a
@@ -88,6 +135,7 @@ class _GlassLensState extends State<GlassLens> {
       '${GlassSettings.depth}',
       '${widget.radius}',
       '${widget.bevel}',
+      '${widget.pull}',
     ].join('|');
     if (_filter != null &&
         _builtRect == rect &&
@@ -100,7 +148,7 @@ class _GlassLensState extends State<GlassLens> {
       rect: rect,
       dpr: dpr,
       height: GlassSettings.height * widget.bevel,
-      amount: GlassSettings.amount * widget.bevel,
+      amount: GlassSettings.amount * widget.bevel * widget.pull,
       chroma: widget.chroma ?? GlassSettings.chroma,
       saturation: GlassSettings.saturation,
       brightness: GlassSettings.brightness,
@@ -135,14 +183,23 @@ class _GlassLensState extends State<GlassLens> {
   @override
   Widget build(BuildContext context) {
     final dpr = MediaQuery.devicePixelRatioOf(context);
+    // Callers hand in the rectangle in page coordinates, the way the pages
+    // measure themselves. The shader works in screen coordinates, and the page
+    // is inset from the screen by the glass rim — without this the whole optic
+    // sat a few dp up and to the left of the face, which read as the rim being
+    // off centre on a 46 dp bar.
+    final rect = widget.rect.shift(EdgeFrame.originOf(context));
     final radius = widget.radius;
     final tint =
         widget.tint ??
         Color.fromARGB(
           (255 * GlassSettings.opacity).round(),
-          Tok.dark ? 0x12 : 0x0F,
-          Tok.dark ? 0x12 : 0x0F,
-          Tok.dark ? 0x12 : 0x12,
+          // The plate follows the theme's brightness: a white pane on a light
+          // page, a smoked one on a dark page. A fixed dark plate made the top
+          // bar read as a black slab in the light theme.
+          Tok.dark ? 0x12 : 0xFF,
+          Tok.dark ? 0x12 : 0xFF,
+          Tok.dark ? 0x16 : 0xFF,
         );
     final content = Stack(
       fit: StackFit.expand,
@@ -169,17 +226,17 @@ class _GlassLensState extends State<GlassLens> {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(radius),
           boxShadow: widget.shadow
-              ? const <BoxShadow>[
+              ? <BoxShadow>[
                   BoxShadow(
-                    color: Color(0x52000000),
-                    blurRadius: 14,
-                    offset: Offset(0, 4),
+                    color: const Color(0x52000000),
+                    blurRadius: 14 * widget.shadowScale,
+                    offset: Offset(0, 4 * widget.shadowScale),
                   ),
                   BoxShadow(
-                    color: Color(0x38000000),
-                    blurRadius: 40,
-                    offset: Offset(0, 12),
-                    spreadRadius: 3,
+                    color: const Color(0x38000000),
+                    blurRadius: 40 * widget.shadowScale,
+                    offset: Offset(0, 12 * widget.shadowScale),
+                    spreadRadius: 3 * widget.shadowScale,
                   ),
                 ]
               : null,
@@ -191,7 +248,7 @@ class _GlassLensState extends State<GlassLens> {
                 borderRadius: BorderRadius.circular(radius),
                 child: Builder(
                   builder: (context) {
-                    _ensure(widget.rect, dpr);
+                    _ensure(rect, dpr);
                     final filter = _filter;
                     if (filter == null) return content;
                     return BackdropFilter(filter: filter, child: content);

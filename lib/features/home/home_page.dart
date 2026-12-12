@@ -184,54 +184,61 @@ class _HomePageState extends State<HomePage> {
           right: 0,
           top: top + 4,
           height: barHeight,
-          child: Row(
-            children: <Widget>[
-              const SizedBox(width: barLeft),
-              GlassLens(
-                rect: bar,
-                // The corner dial reads the same way the player bar's does:
-                // 1 is a true capsule, lower values square it off.
-                radius: GlassSettings.corner * (barHeight / 2),
-                bevel: barHeight,
-                // No pinned plate: the plate, the blur, the pull and the
-                // contour all come from [GlassSettings], so one dial moves both
-                // this capsule and the player bar. `bevel` is the face's own
-                // height, which keeps every radius the same fraction of it.
-                // No drop shadow: a 40 dp blur of black around a bar that hangs
-                // over covers reads as a smudge, and the dock below is the only
-                // surface in the app that floats over the page.
-                shadow: false,
-                // The glass is only a surface: a tap that misses a tab or the
-                // search glyph must stop here instead of reaching the grid
-                // scrolling underneath.
-                child: GestureDetector(
+          // The type on the strip reads [GlassSettings.textBrightness], so it
+          // has to rebuild when that dial moves; the lens below it rebuilds
+          // itself from the revision, this is the other half.
+          child: ListenableBuilder(
+            listenable: GlassSettings.changes,
+            builder: (context, _) => Row(
+              children: <Widget>[
+                const SizedBox(width: barLeft),
+                GlassLens(
+                  rect: bar,
+                  // The corner dial reads the same way the player bar's does:
+                  // 1 is a true capsule, lower values square it off.
+                  radius: GlassSettings.corner * (barHeight / 2),
+                  bevel: barHeight,
+                  // No pinned plate: the plate, the blur, the pull and the
+                  // contour all come from [GlassSettings], so one dial moves both
+                  // this capsule and the player bar. `bevel` is the face's own
+                  // height, which keeps every radius the same fraction of it.
+                  // No drop shadow of the player bar's size: a 40 dp blur of black
+                  // around a bar that hangs over covers reads as a smudge, so the
+                  // strip takes half of it.
+                  shadow: true,
+                  shadowScale: 0.175,
+                  // The glass is only a surface: a tap that misses a tab or the
+                  // search glyph must stop here instead of reaching the grid
+                  // scrolling underneath.
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {},
+                    child: _TopCapsule(
+                      mode: widget.mode,
+                      tab: widget.tab,
+                      onTab: widget.onTab,
+                      onMenu: _openMenu,
+                      onSearch: () {},
+                    ),
+                  ),
+                ),
+                const SizedBox(width: barGap),
+                GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: () {},
-                  child: _TopCapsule(
-                    mode: widget.mode,
-                    tab: widget.tab,
-                    onTab: widget.onTab,
-                    onMenu: _openMenu,
-                    onSearch: () {},
+                  onTap: _openMenu,
+                  child: GlassLens(
+                    rect: dotsRect,
+                    radius: dots / 2,
+                    bevel: GlassLens.beadBevel,
+                    pull: GlassLens.beadPull,
+                    shadow: true,
+                    shadowScale: 0.175,
+                    child: Center(child: GlyphMore(color: GlassLens.ink())),
                   ),
                 ),
-              ),
-              const SizedBox(width: barGap),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _openMenu,
-                child: GlassLens(
-                  rect: dotsRect,
-                  radius: dots / 2,
-                  bevel: GlassLens.beadBevel,
-                  shadow: false,
-                  child: const Center(
-                    child: GlyphMore(color: Color(0xF2FFFFFF)),
-                  ),
-                ),
-              ),
-              const SizedBox(width: barLeft),
-            ],
+                const SizedBox(width: barLeft),
+              ],
+            ),
           ),
         ),
       ],
@@ -310,6 +317,11 @@ class _TopCapsule extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The type reads the same brightness dial as the bars and the round
+    // buttons, so the top strip can go light or dark with them instead of
+    // being pinned to the theme's ink.
+    final ink = GlassLens.ink();
+    final dim = GlassLens.ink();
     return Row(
       children: <Widget>[
         if (mode == HomeMode.library) ...<Widget>[
@@ -344,12 +356,12 @@ class _TopCapsule extends StatelessWidget {
                       style: tokText(
                         15,
                         weight: FontWeight.w700,
-                        color: const Color(0xFFFFFFFF),
-                      ).copyWith(shadows: _glassShadow),
+                        color: ink,
+                      ).copyWith(shadows: GlassLens.typeShadow),
                     ),
                   ),
                   const SizedBox(width: 3),
-                  GlyphChevronDown(size: 11, color: const Color(0xB3FFFFFF)),
+                  GlyphChevronDown(size: 11, color: dim),
                 ],
               ),
             ),
@@ -361,9 +373,7 @@ class _TopCapsule extends StatelessWidget {
           child: SizedBox(
             width: 42,
             height: 46,
-            child: Center(
-              child: GlyphSearch(size: 19, color: const Color(0xF2FFFFFF)),
-            ),
+            child: Center(child: GlyphSearch(size: 19, color: GlassLens.ink())),
           ),
         ),
         const SizedBox(width: 4),
@@ -371,12 +381,6 @@ class _TopCapsule extends StatelessWidget {
     );
   }
 }
-
-/// Text on the smoked plate needs the same soft dark edge the player bar's
-/// title has, or it dies over a bright cover scrolling underneath.
-const List<Shadow> _glassShadow = <Shadow>[
-  Shadow(color: Color(0x99000000), blurRadius: 8, offset: Offset(0, 2)),
-];
 
 class _Segment extends StatelessWidget {
   const _Segment({
@@ -395,6 +399,11 @@ class _Segment extends StatelessWidget {
     // lit one — 18% white plus a white hairline — which read as a faint glow
     // on an already light bar and left the chosen tab hard to find.
     final fill = Tok.dark ? const Color(0x33FFFFFF) : const Color(0xE6141416);
+    // One ink for every label, the player bar's own white: the tabs differ by
+    // weight, not by opacity, so the strip and the bar can never read as two
+    // different whites. The chip behind the chosen tab is what marks it.
+    final onFill = GlassLens.ink();
+    final offFill = GlassLens.ink();
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -410,9 +419,9 @@ class _Segment extends StatelessWidget {
           label,
           style: tokText(
             13.5,
-            weight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? const Color(0xFFFFFFFF) : const Color(0xB3FFFFFF),
-          ),
+            weight: selected ? FontWeight.w600 : FontWeight.w500,
+            color: selected ? onFill : offFill,
+          ).copyWith(shadows: GlassLens.typeShadow),
         ),
       ),
     );

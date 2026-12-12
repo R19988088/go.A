@@ -78,7 +78,7 @@ class _CapsuleContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: player,
+      animation: Listenable.merge(<Listenable>[player, GlassSettings.changes]),
       builder: (context, _) {
         final total = player.queue.length;
         final number = player.index >= 0 && total > 0
@@ -161,20 +161,11 @@ class _CapsuleContent extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
-                            style:
-                                tokText(
-                                  13.5,
-                                  weight: FontWeight.w600,
-                                  color: const Color(0xFFFFFFFF),
-                                ).copyWith(
-                                  shadows: const <Shadow>[
-                                    Shadow(
-                                      color: Color(0x99000000),
-                                      blurRadius: 8,
-                                      offset: Offset(0, 2),
-                                    ),
-                                  ],
-                                ),
+                            style: tokText(
+                              13.5,
+                              weight: FontWeight.w600,
+                              color: GlassLens.ink(),
+                            ).copyWith(shadows: GlassLens.typeShadow),
                           ),
                           const SizedBox(height: 1),
                           Row(
@@ -186,19 +177,10 @@ class _CapsuleContent extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   textAlign: TextAlign.center,
-                                  style:
-                                      tokText(
-                                        10.5,
-                                        color: const Color(0xCCFFFFFF),
-                                      ).copyWith(
-                                        shadows: const <Shadow>[
-                                          Shadow(
-                                            color: Color(0x80000000),
-                                            blurRadius: 6,
-                                            offset: Offset(0, 1),
-                                          ),
-                                        ],
-                                      ),
+                                  style: tokText(
+                                    10.5,
+                                    color: GlassLens.ink(0.8),
+                                  ).copyWith(shadows: GlassLens.subTypeShadow),
                                 ),
                               ),
                               if (number.isNotEmpty) ...<Widget>[
@@ -210,18 +192,12 @@ class _CapsuleContent extends StatelessWidget {
                                       tokText(
                                         10.5,
                                         weight: FontWeight.w500,
-                                        color: const Color(0xC4FFFFFF),
+                                        color: GlassLens.ink(0.77),
                                       ).copyWith(
                                         fontFeatures: <ui.FontFeature>[
                                           ui.FontFeature.tabularFigures(),
                                         ],
-                                        shadows: const <Shadow>[
-                                          Shadow(
-                                            color: Color(0x80000000),
-                                            blurRadius: 6,
-                                            offset: Offset(0, 1),
-                                          ),
-                                        ],
+                                        shadows: GlassLens.subTypeShadow,
                                       ),
                                 ),
                               ],

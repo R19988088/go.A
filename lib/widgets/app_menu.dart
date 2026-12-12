@@ -589,6 +589,16 @@ Future<void> showSettings(
                                 apply(() => GlassSettings.brightness = v / 100),
                           ),
                           _StepperRow(
+                            label: '字体亮度',
+                            value: (GlassSettings.textBrightness * 100).round(),
+                            min: -100,
+                            max: 100,
+                            unit: '%',
+                            onChanged: (v) => apply(
+                              () => GlassSettings.textBrightness = v / 100,
+                            ),
+                          ),
+                          _StepperRow(
                             label: '玻璃不透明度',
                             value: (GlassSettings.opacity * 100).round(),
                             min: 0,
