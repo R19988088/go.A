@@ -204,7 +204,7 @@ class HomeChrome extends StatelessWidget {
     // The bar rides on the glass, outside the page's own layout, so it has to
     // add the ring the page is inset by — otherwise it hangs six dp outside the
     // covers it is supposed to sit over.
-    final edge = GlassSettings.edge ? EdgeGlass.inset : 0.0;
+    final edge = GlassSettings.edge ? EdgeGlass.metricsOf(context).inset : 0.0;
     final left = _barLeft + edge;
     final bar = Rect.fromLTWH(
       left,

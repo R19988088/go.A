@@ -96,7 +96,7 @@ class _NavBarState extends State<NavBar> with SingleTickerProviderStateMixin {
     // the glass edge: the bar has to end where the page ends, or it hangs past
     // the right rim and reads as shifted right.
     final pageWidth =
-        screen.width - (GlassSettings.edge ? EdgeGlass.inset * 2 : 0);
+        screen.width - (GlassSettings.edge ? EdgeGlass.metricsOf(context).inset * 2 : 0);
     // The lens samples in *screen* space: the shader is handed the centre of
     // its shape and pulls against it. This bar is laid out under the status bar
     // by its page, so a rectangle built from the bar's own top-left put the

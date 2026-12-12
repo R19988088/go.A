@@ -498,7 +498,7 @@ class _MyGoAppState extends State<MyGoApp> with WidgetsBindingObserver {
     const height = 66.0;
     const orb = 48.0;
     const gap = 10.0;
-    final edge = GlassSettings.edge ? EdgeGlass.inset : 0.0;
+    final edge = GlassSettings.edge ? EdgeGlass.metricsOf(context).inset : 0.0;
     final bottom = MediaQuery.paddingOf(context).bottom;
     final screen = MediaQuery.sizeOf(context);
     final page = Size(screen.width - edge * 2, screen.height - edge * 2);
